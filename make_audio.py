@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """make_audio.py - procedural score + SFX for the Unstable SMP war map (no voices).
-Every cue is driven by the same BATTLE_EVENTS timeline as the picture."""
+Every cue is driven by the same story timeline as the picture (generate_war_map.audio_cues)."""
 import sys, os, math, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,7 +38,7 @@ def note(f, dur, kind="saw", amp=0.2):
 def hz(m): return 440 * 2 ** ((m - 69) / 12)
 
 # chord progressions per act (minor, darker as war spreads)
-ACTS = [(0, 45, [50, 46, 43, 45], 0.8), (45, 90, [48, 44, 41, 43], 1.0), (90, 135, [47, 43, 40, 42], 1.1)]
+ACTS = [(0, 46, [50, 46, 43, 45], 0.8), (46, 90, [48, 44, 41, 43], 1.0), (90, 135, [47, 43, 40, 42], 1.1)]
 for a0, a1, roots, inten in ACTS:
     t = a0; i = 0
     while t < a1:
@@ -62,20 +62,20 @@ def tom(f0=110):
     n = int(0.3 * SR); t = tt(n); f = f0 * (1 + 0.5 * np.exp(-t * 20))
     return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 10) * 0.25 + lowpass(noise(n), 2000) * np.exp(-t * 30) * 0.05
 K = kick(); TM = tom(); TM2 = tom(150)
-def in_battle(t): return any(b["t0"] <= t <= b["t1"] for b in G.BATTLE_EVENTS)
+def in_battle(t): return any(w0 <= t <= w1 for (w0, w1) in G.BATTLE_WINDOWS)
 k = 0; t = 0.6
 while t < G.DUR - 1.2:
     bt = in_battle(t)
-    act = 0 if t < 45 else 1 if t < 90 else 2
+    act = 0 if t < 46 else 1 if t < 90 else 2
     if k % 2 == 0 or bt: add(K, t, 0, 0.9 if bt else 0.55)
     if bt and k % 4 == 3: add(TM, t + beat / 2, -0.4, 0.9)
     if bt and act >= 1 and k % 2 == 1: add(TM2, t + beat / 2, 0.4, 0.7)
     t += beat; k += 1
 # ostinato strings in battles
-for b in G.BATTLE_EVENTS:
-    t = b["t0"]; j = 0
-    root = 62 if b["act"] == 1 else 60 if b["act"] == 2 else 59
-    while t < b["t1"] - 0.2:
+for (w0, w1) in G.BATTLE_WINDOWS:
+    t = w0; j = 0
+    root = 62 if w0 < 46 else 60 if w0 < 90 else 59
+    while t < w1 - 0.2:
         m = root + [0, 3, 7, 3][j % 4] + 12
         s = note(hz(m), beat / 2 * 0.9, "saw", 0.05); s = lowpass(s, 1800) * env(len(s), 0.005, 0.18)
         add(s, t, 0.3 if j % 2 else -0.3)
@@ -128,32 +128,31 @@ def clash(dur):
     return out + lowpass(noise(n), 1200) * 0.035
 
 # ---------------------------------------------------------------- place cues from the timeline
-for T in G.TITLES: add(boom(0.8), T["t0"] + 0.1, 0, 0.6); add(whoosh(0.9), T["t0"] - 0.2, 0, 0.8)
-for b in G.BATTLE_EVENTS:
-    add(whoosh(0.5), b["t0"] - 0.1, 0.6, 0.7)                      # HUD slide-in
-    add(clash(b["t1"] - b["t0"] - 1.0), b["t0"] + 0.4 * (b["t1"] - b["t0"]), 0.2, 0.9)
-    for side, label, icon, tf in b["gear"]: add(tick(), tf, 0.6, 2.2); add(thunk(), tf, 0.5, 0.5)
-    for loc, fk, tf in b["flips"]: add(boom(0.5), tf, -0.2, 0.55)
-    st = b["t1"] - 0.24 * (b["t1"] - b["t0"]); add(thunk(), st + 0.3, 0.5, 1.0)  # victory stamp
-    for a in b["arrows"]: add(whoosh(min(1.4, a["t1"] - a["t0"]), True), a["t0"], -0.3, 0.45)
-    for fx in b["fx"]:
-        k = fx["kind"]
-        if k == "boom":
-            for i in range(fx.get("n", 4)): add(boom(0.9), fx["t"] + i * 0.12, rng.uniform(-0.5, 0.5), 0.6)
-        elif k == "beam": add(beam(), fx["t"] - 0.5, 0, 1.0)
-        elif k == "portal": add(portal(), fx["t"], -0.5, 1.0)
-        elif k == "horns":
-            for i, f in enumerate((174.6, 196.0, 220.0)): add(horn(f, 2.2), fx["t"] + i * 0.45, (i - 1) * 0.6, 1.0)
-        elif k == "wardens":
-            for i in range(9): add(warden_thud(), fx["t"] + i * 0.18 + 0.7, rng.uniform(-0.6, 0.6), 0.8)
-        elif k == "volley":
-            for i in range(int(fx["dur"] * 10)): add(whoosh(0.18, False), fx["t"] + i * 0.1, rng.uniform(-0.8, 0.8), 0.25)
-    if b.get("countdown"):
-        for s_ in range(30):
-            add(tick(), b["t0"] + 0.3 + s_ * (b["t1"] - 0.6 - b["t0"] - 0.3) / 30, 0.3, 1.6)
-add(portal(), G.FINALE_T0 + 1.0, 0, 1.4)
-add(horn(146.8, 3.0), G.FINALE_T0 + 1.8, 0, 0.8)
-add(boom(1.2), G.ENDCARD_T0, 0, 0.7)
+for (tc, kind, val) in G.audio_cues():
+    pan = rng.uniform(-0.5, 0.5)
+    if kind == "boom":
+        for i in range(int(val)): add(boom(0.9), tc + i * 0.12, rng.uniform(-0.5, 0.5), 0.55)
+    elif kind == "beam": add(beam(), tc - 0.5, pan, 0.9)
+    elif kind == "beam_big": add(beam(), tc - 0.5, 0, 1.2); add(boom(1.6), tc + 0.1, 0, 0.9)
+    elif kind == "volley":
+        for i in range(int(val * 10)): add(whoosh(0.18, False), tc + i * 0.1, rng.uniform(-0.8, 0.8), 0.25)
+    elif kind == "portal": add(portal(), tc, pan, 0.9)
+    elif kind == "tnt":
+        for i in range(int(val)): add(boom(0.7), tc + 0.4 + i * 0.3, rng.uniform(-0.6, 0.6), 0.5)
+    elif kind == "rain":
+        for i in range(10): add(warden_thud(), tc + 0.2 + i * 0.12, rng.uniform(-0.6, 0.6), 0.6)
+    elif kind == "wallbreak": add(boom(1.3), tc, 0, 1.0); add(thunk(), tc, 0, 1.0)
+    elif kind == "ticks30":
+        for s_ in range(30): add(tick(), 64.65 + 0.05 * 5.17 + s_ * (0.87 * 5.17) / 30, 0.3, 1.6)
+    elif kind == "flip": add(boom(0.45), tc, pan, 0.45); add(thunk(), tc + 0.05, pan, 0.6)
+    elif kind == "chip": add(thunk(), tc, 0, 0.55); add(tick(), tc, 0, 1.2)
+    elif kind == "whoosh": add(whoosh(0.5), tc - 0.1, 0.6, 0.7)
+    elif kind == "title": add(boom(0.8), tc + 0.1, 0, 0.6); add(whoosh(0.9), tc - 0.2, 0, 0.8)
+    elif kind == "charge":
+        for i, f in enumerate((196.0, 246.9, 293.7)): add(horn(f, 1.8), tc + i * 0.25, (i - 1) * 0.5, 0.8)
+    elif kind == "horn": add(horn(174.6, 2.6), tc, 0, 1.0)
+for (w0, w1) in G.BATTLE_WINDOWS:
+    add(clash(w1 - w0 - 0.6), w0 + 0.4, 0.2, 0.8)
 
 # ---------------------------------------------------------------- master
 mix = np.stack([L, R], 1)
