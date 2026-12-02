@@ -26,10 +26,11 @@ import pipscenes as PS
 W, H, FPS, DUR = 1920, 1080, 30, 135.0
 NFRAMES = int(round(DUR * FPS))
 OUT = os.path.join(HERE, "unstable_smp_war_map.mp4")
-GU, GV = 286, 240          # traced map cells
-CS = 8                     # master px per map cell
-PADX, PADY = 720, 520      # void margin around the map in the master
-MW, MH = GU * CS + 2 * PADX, GV * CS + 2 * PADY
+import world as WD
+GU, GV = 286, 240          # wiki-traced core cells
+CS = WD.CS                 # master px per map cell (1 cell = 4 blocks = 12 px)
+PADX, PADY = -WD.U0 * CS, -WD.V0 * CS     # master px of cell (0, 0)
+MW, MH = WD.MW, WD.MH
 
 FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_R = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -79,6 +80,7 @@ CITIES = {   # key: label, cell, initial owner, claim weight
     "fort":      dict(name="Fort Feather",     uv=_cell(1155, 525), own="royal", w=0.8),
     "nullcap":   dict(name="NULL Capital",     uv=(222, 66),        own="royal", show=47.0,  w=0.55, small=True),
     "colony":    dict(name="Clown's Prison Colony", uv=(141, 150),  own="royal", show=55.0,  w=0.45, small=True),
+    "cstrong":   dict(name="Cindercrest Stronghold", uv=(362, 112), own="cinder", w=1.7, small=True),
 }
 CKEYS = list(CITIES)
 def UV(k, du=0, dv=0):
@@ -106,23 +108,23 @@ FALLEN = [("SPAWN", 62.4), ("HIGHWATER CITY", 67.6), ("MERCHANT CITY", 71.0), ("
 FALLEN_WINDOWS = [(70.2, 79.4), (86.4, 89.6), (126.6, 130.6)]
 
 CAM = [
-    (0.0, 150, 128, 420), (5.4, 150, 126, 395),
+    (0.0, 140, 96, 690), (2.0, 145, 110, 600), (5.4, 150, 126, 395),
     (7.2, 262, 122, 195), (13.0, 256, 122, 179),
     (14.6, 240, 124, 166), (19.2, 238, 124, 159),
     (20.6, 120, 104, 208), (22.2, 150, 128, 250),
     (24.0, 226, 140, 159), (28.4, 222, 146, 166),
     (30.0, 206, 157, 182), (36.6, 204, 156, 166),
-    (38.0, 170, 118, 250), (39.8, 112, 104, 214), (41.4, 84, 128, 214), (43.6, 122, 124, 182), (45.8, 150, 126, 395),
-    (49.6, 150, 126, 380), (51.2, 214, 74, 214), (55.6, 172, 108, 260),
+    (38.0, 170, 118, 250), (39.8, 112, 104, 214), (41.4, 84, 128, 214), (43.6, 122, 124, 182), (45.8, 170, 100, 560),
+    (49.6, 160, 110, 470), (51.2, 214, 74, 214), (55.6, 172, 108, 260),
     (57.2, 124, 124, 195), (61.0, 124, 124, 182), (62.6, 140, 136, 273),
     (64.2, 206, 156, 195), (69.6, 200, 132, 228),
     (71.0, 168, 116, 340), (79.2, 150, 126, 380),
-    (81.0, 80, 128, 208), (88.8, 84, 128, 195), (90.2, 150, 126, 395),
+    (81.0, 80, 128, 208), (88.8, 84, 128, 195), (90.2, 120, 140, 520),
     (93.4, 60, 182, 260), (96.0, 60, 182, 247),
     (97.8, 140, 140, 228), (100.0, 142, 150, 195), (105.6, 140, 150, 182),
     (107.6, 72, 176, 266), (118.8, 52, 186, 195),
     (121.0, 110, 180, 300), (125.6, 100, 172, 300),
-    (127.6, 150, 126, 400), (DUR + 1, 150, 126, 400),
+    (127.6, 150, 120, 470), (131.0, 140, 100, 650), (DUR + 1, 140, 98, 690),
 ]
 
 TITLES = [
@@ -382,63 +384,32 @@ def load_map():
             newpal[i] = (min(255, r * 0.9 + 22), min(255, g_ * 0.92 + 20), min(255, b_ * 0.95 + 16))
         else:
             newpal[i] = (min(255, r * 1.62 + 8), min(255, g_ * 1.22 + 4), b_ * 0.56)
-    return newpal[idx], inner, iswater[idx]
+    issand = (pal[:, 0] > 180) & (pal[:, 1] > 170) & ~iswater
+    return newpal[idx], inner, iswater[idx], issand[idx]
 
 def build_world():
     t0 = time.time()
-    col, inner, water = load_map()
-    gw, gh = MW // 8, MH // 8
-    cl = fbm(gw, gh, 5, 6, 3)
-    cl = ndimage.zoom(cl, (MH / gh, MW / gw), order=1)[:MH, :MW]
-    if cl.shape != (MH, MW): cl = np.pad(cl, ((0, MH - cl.shape[0]), (0, MW - cl.shape[1])), mode="edge")
-    base = np.zeros((MH, MW, 3), np.float32)
-    c0 = np.array((9, 14, 26), np.float32); c1 = np.array((28, 38, 60), np.float32)
-    base[:] = c0 + (c1 - c0) * np.clip((cl - 0.35) * 1.8, 0, 1)[..., None]
-    for k in range(0, MW, 96):
-        xx = k + (PADX % 96)
-        if xx < MW: base[:, xx] = base[:, xx] * 0.6 + np.array((40, 64, 96)) * 0.4
-    for k in range(0, MH, 96):
-        yy = k + (PADY % 96)
-        if yy < MH: base[yy, :] = base[yy, :] * 0.6 + np.array((40, 64, 96)) * 0.4
-    for k in range(0, MW, 384):
-        xx = k + (PADX % 384)
-        if xx < MW: base[:, xx] = base[:, xx] * 0.4 + np.array((60, 92, 130)) * 0.6
-    for k in range(0, MH, 384):
-        yy = k + (PADY % 384)
-        if yy < MH: base[yy, :] = base[yy, :] * 0.4 + np.array((60, 92, 130)) * 0.6
-    dist = ndimage.distance_transform_edt(~inner)
-    fr = (~inner) & (dist <= 3.3)
-    rng = np.random.default_rng(3); notch = rng.random(inner.shape) < 0.35
-    frame_col = np.zeros(inner.shape + (3,))
-    frame_col[(dist > 0) & (dist <= 1.6)] = (226, 206, 160)
-    frame_col[(dist > 1.6) & (dist <= 2.6)] = (200, 174, 128)
-    frame_col[(dist > 2.6) & (dist <= 3.3)] = (154, 124, 86)
-    fr &= ~((dist > 2.6) & notch)
-    mapimg = np.where(inner[..., None], col, frame_col)
-    mapa = inner | fr
-    big = np.repeat(np.repeat(mapimg, CS, 0), CS, 1).astype(np.float32)
-    smooth = np.asarray(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).resize((GU * CS, GV * CS), Image.BICUBIC)).astype(np.float32)
-    innerB = np.repeat(np.repeat(inner, CS, 0), CS, 1)
-    big[innerB] = smooth[innerB] * 0.7 + big[innerB] * 0.3
-    bigA = np.repeat(np.repeat(mapa, CS, 0), CS, 1)
-    sh = ndimage.gaussian_filter(ndimage.shift(bigA.astype(np.float32), (18, 18), order=0), 10)
-    reg = base[PADY:PADY + GV * CS, PADX:PADX + GU * CS]
-    reg *= (1 - 0.55 * sh[..., None])
-    reg[bigA] = big[bigA]
-    master = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+    col, inner, water, sand = load_map()
+    sand = sand & inner; sand[:, 244:] = False
+    master, masks = WD.make_world(water & inner, sand, CITIES, log=print)
     print(f"  world built in {time.time() - t0:.1f}s")
-    return master, inner, water
+    return master, masks["landc"], None
 
 # ============================================================================= TERRITORY
 class Territory:
     TS = 4
-    def __init__(self, inner):
-        vv, uu = np.mgrid[0:GV, 0:GU].astype(float)
-        best = np.full((GV, GU), 1e9); lab = np.full((GV, GU), -1); dseed = np.zeros((GV, GU))
+    WU0, WV0, WNU, WNV = -40, -40, 470, 330          # territory window (cells)
+    def __init__(self, landc):
+        vv, uu = np.mgrid[0:self.WNV, 0:self.WNU].astype(float)
+        uu += self.WU0; vv += self.WV0
+        land = landc[self.WV0 - WD.V0:self.WV0 - WD.V0 + self.WNV, self.WU0 - WD.U0:self.WU0 - WD.U0 + self.WNU]
+        land = ndimage.binary_closing(land, iterations=2)
+        best = np.full(uu.shape, 1e9); lab = np.full(uu.shape, -1); dseed = np.zeros(uu.shape)
+        nz = (fbm(self.WNU, self.WNV, 41, 5, 6) - 0.5) * 16 + (fbm(self.WNU, self.WNV, 42, 4, 18) - 0.5) * 5
         for i, k in enumerate(CKEYS):
-            u, v = CITIES[k]["uv"]; dd = np.hypot(uu - u, vv - v); w = dd / CITIES[k]["w"]
-            ok = w < best; best[ok] = w[ok]; lab[ok] = i; dseed[ok] = dd[ok]
-        lab[~inner] = -1
+            u, v = CITIES[k]["uv"]; dd = np.hypot(uu - u, vv - v); w = dd / CITIES[k]["w"] + nz
+            ok = (w < best) & (w < 33); best[ok] = w[ok]; lab[ok] = i; dseed[ok] = dd[ok]
+        lab[~land] = -1
         self.lab = lab; self.dseed = dseed; self.maxd = {}
         for i, k in enumerate(CKEYS):
             m = lab == i; self.maxd[i] = float(dseed[m].max()) if m.any() else 1.0
@@ -468,7 +439,7 @@ class Territory:
         st = self.owner_state(t)
         key = tuple((a, b, round(r, 2) if r < 2 else 9) for a, b, r in st)
         if key == self._key: return self._img
-        own = np.full((GV, GU), -1)
+        own = np.full(self.lab.shape, -1)
         for i, (a, b, r) in enumerate(st):
             m = self.lab == i
             if not m.any(): continue
@@ -485,7 +456,7 @@ class Territory:
             inside = np.clip((sm - 0.5) * 6 + 0.5, 0, 1)
             edge = np.clip(1 - np.abs(sm - 0.5) * 7, 0, 1)
             glow = ndimage.gaussian_filter(edge, 3.0) * 1.6
-            fa = {"royal": 0.16, "cinder": 0.22, "nether": 0.40, "null": 0.40, "law": 0.2}.get(fk, 0.2)
+            fa = {"royal": 0.16, "cinder": 0.2, "nether": 0.3, "null": 0.34, "law": 0.2}.get(fk, 0.2)
             a = inside * fa + np.clip(edge * 0.85 + glow * 0.30, 0, 0.92) * (sm > 0.22)
             c = self.cols[fi]
             e3 = edge[..., None] * 0.35
@@ -493,8 +464,8 @@ class Territory:
             sel = a > A
             rgb[sel] = cc[sel]; A[sel] = a[sel]
         im0 = Image.fromarray(np.dstack([rgb, A * 255]).astype(np.uint8), "RGBA")
-        im = Image.new("RGBA", (MW // CS * S, MH // CS * S), (0, 0, 0, 0))
-        im.paste(im0, (PADX // CS * S, PADY // CS * S))
+        im = Image.new("RGBA", (WD.WU * S, WD.WV * S), (0, 0, 0, 0))
+        im.paste(im0, ((self.WU0 - WD.U0) * S, (self.WV0 - WD.V0) * S))
         self._key = key; self._img = im
         return im
 
@@ -716,12 +687,13 @@ def pip_render(kind, u, t):
 
 # ============================================================================= FRAME
 MASTER = TERR = FIGS = HEADIMG = HEADS36 = BANNERS = ICONS = VIGNETTE = None
+LABELS = {}
 
 def init():
     global MASTER, TERR, FIGS, HEADIMG, HEADS36, BANNERS, ICONS, VIGNETTE
     print("Pre-rendering world and sprites ...")
-    MASTER, inner, water = build_world()
-    TERR = Territory(inner)
+    MASTER, landc, _ = build_world()
+    TERR = Territory(landc)
     FIGS, HEADIMG = load_skins()
     PS.FIGS.update(FIGS)
     PS.FACTIONS.update({"cinder": dict(c=FACTIONS["cinder"]["c"]), "spawn": dict(c=FACTIONS["royal"]["c"]), "nether": dict(c=(196, 40, 32)),
@@ -801,6 +773,40 @@ def render_frame(fi):
         lx, ly = int(x - lab.width / 2), int(y + 10 * bs)
         d.rectangle([lx - 6, ly - 4, lx + lab.width + 4, ly + lab.height + 2], fill=(20, 16, 12, 150))
         frame.paste(lab, (lx, ly), lab)
+    # ---- map labels: region names (wide shots), minor places (close shots), off-map signposts
+    ra = 1 - seg(z, 3.3, 4.8)
+    if ra > 0.02:
+        for (nm, uv) in WD.REGIONS:
+            x, y = P(uv)
+            if -300 < x < W + 300 and -60 < y < H + 60:
+                im = LABELS.get(("R", nm))
+                if im is None: im = LABELS[("R", nm)] = pf.render(" ".join(nm), 3, (246, 236, 206), (20, 16, 12))
+                fi_ = fade_img(im, ra * 0.62); frame.paste(fi_, (int(x - im.width / 2), int(y - im.height / 2)), fi_)
+    ma = seg(z, 5.8, 7.2)
+    if ma > 0.02:
+        for (nm, uv, kind, R_, note) in WD.MINOR:
+            x, y = P(uv)
+            if not (-100 < x < W + 100 and -40 < y < H + 40): continue
+            im = LABELS.get(("M", nm))
+            if im is None: im = LABELS[("M", nm)] = pf.render(nm, 2, (236, 230, 214), (16, 14, 12))
+            ry = y + (R_ / 4 + 1.5) * z
+            d.rectangle([x - im.width / 2 - 5, ry - 3, x + im.width / 2 + 5, ry + im.height + 3], fill=(14, 12, 10, int(150 * ma)))
+            d.polygon([(x, y - 5), (x + 5, y), (x, y + 5), (x - 5, y)], fill=(250, 214, 90, int(230 * ma)), outline=(20, 16, 12, int(255 * ma)))
+            fi_ = fade_img(im, ma); frame.paste(fi_, (int(x - im.width / 2), int(ry)), fi_)
+    for (nm, dist_, uv, (dx_, dy_)) in WD.SIGNS:
+        x, y = P(uv)
+        if not (-200 < x < W + 200 and -100 < y < H + 100): continue
+        im = LABELS.get(("S", nm))
+        if im is None:
+            a1 = pf.render(nm, 2, (250, 214, 90), (16, 14, 12)); a2 = pf.render(dist_, 2, (220, 220, 220), (16, 14, 12))
+            im = Image.new("RGBA", (max(a1.width, a2.width) + 16, a1.height + a2.height + 20), (12, 12, 16, 200))
+            im.paste(a1, (8, 6), a1); im.paste(a2, (8, a1.height + 12), a2); LABELS[("S", nm)] = im
+        L_ = math.hypot(dx_, dy_); ux, uy = dx_ / L_, dy_ / L_
+        bx_, by_ = x - ux * (im.width / 2 + 10) - im.width / 2, y - uy * (im.height / 2 + 10) - im.height / 2
+        bx_ = clamp(bx_, 10, W - im.width - 10); by_ = clamp(by_, 10, H - im.height - 10)
+        frame.paste(im, (int(bx_), int(by_)), im)
+        tip = (x + ux * 14, y + uy * 14)
+        d.polygon([tip, (x - uy * 9, y + ux * 9), (x + uy * 9, y - ux * 9)], fill=(250, 214, 90, 255), outline=(20, 16, 12, 255))
     x, y = P(BRIDGE)
     if 20 < t < 30 and -50 < x < W + 50:
         lab = pf.render("The Bridge", 2, (244, 232, 200), (30, 26, 20))
@@ -986,13 +992,14 @@ def render_frame(fi):
                 e = seg(t, tx_, tx_ + 0.25) * 22
                 d.line([(x - e, y - e), (x + e, y + e)], fill=(255, 40, 40, 255), width=6); d.line([(x - e, y + e), (x + e, y - e)], fill=(255, 40, 40, 255), width=6)
     # ---- screen-space UI
-    for i in range(0, 14):
-        mx = PADX + (i - 1) * 384; sx = (mx - x0) * s
+    BPCELL = 350.0      # ~blocks per map cell (Spawn Kingdom ~100,000 blocks across the wiki map)
+    for kx in range(-30, 31):
+        uu_ = 124 + kx * 10000 / BPCELL; sx = (M(uu_, 0)[0] - x0) * s
         if 60 < sx < W - 60:
-            d.line([(sx, 0), (sx, 8)], fill=(120, 150, 190, 150)); d.text((sx + 4, 8), f"X {(i - 4) * 1000}", font=F(11, FONT_R), fill=(120, 150, 190, 170))
-        my = PADY + (i - 1) * 384; sy = (my - y0) * s
+            d.line([(sx, 0), (sx, 8)], fill=(120, 150, 190, 150)); d.text((sx + 4, 8), f"X {kx * 10000:,}", font=F(11, FONT_R), fill=(120, 150, 190, 170))
+        vv_ = 125 + kx * 10000 / BPCELL; sy = (M(0, vv_)[1] - y0) * s
         if 60 < sy < H - 60:
-            d.line([(0, sy), (8, sy)], fill=(120, 150, 190, 150)); d.text((8, sy + 3), f"Z {(i - 3) * 1000}", font=F(11, FONT_R), fill=(120, 150, 190, 170))
+            d.line([(0, sy), (8, sy)], fill=(120, 150, 190, 150)); d.text((8, sy + 3), f"Z {kx * 10000:,}", font=F(11, FONT_R), fill=(120, 150, 190, 170))
     for (qx, qy, sx_, sy_) in ((28, 28, 1, 1), (W - 28, 28, -1, 1), (28, H - 28, 1, -1), (W - 28, H - 28, -1, -1)):
         d.line([(qx, qy), (qx + sx_ * 44, qy)], fill=(130, 180, 230, 170), width=3); d.line([(qx, qy), (qx, qy + sy_ * 44)], fill=(130, 180, 230, 170), width=3)
     for (a0, a1, lbl) in ACTS:
@@ -1092,7 +1099,7 @@ def draw_endcard(frame, d, t):
         d.rectangle([x0 + 70, yy, x0 + 90, yy + 20], fill=rgba(c, 255 * a))
         im = fade_img(pf.render(nm, 3, c), a); frame.paste(im, (x0 + 110, yy - 4), im)
         d.text((x0 + 470, yy - 2), desc, font=F(22), fill=(230, 230, 236, int(255 * a)))
-    d.text((x0 + w / 2, y0 + h - 40), "Map: Unstable Universe wiki (Map:Spawn Kingdom) · Story: wiki Civil War episodes & Clown's Invasion Explained · Skins via NameMC",
+    d.text((x0 + w / 2, y0 + h - 40), "Map: hand-drawn, core from the Unstable Universe wiki, outer lands estimated · Story: wiki Civil War episodes & Clown's Invasion Explained · Skins via NameMC",
            font=F(14, FONT_R), fill=(130, 140, 160, int(255 * a)), anchor="mm")
 
 # ============================================================================= AUDIO CUES (consumed by make_audio.py)
@@ -1140,7 +1147,7 @@ def main():
         for i, a in enumerate(args):
             if a == "--still":
                 tt = float(args[i + 1]); t0 = time.time(); im = render_frame(int(round(tt * FPS)))
-                pth = os.path.join(HERE, "stills", f"v2_{tt:06.2f}.png"); im.save(pth); print(pth, f"{time.time() - t0:.2f}s")
+                pth = os.path.join(HERE, "stills", f"v3_{tt:06.2f}.png"); im.save(pth); print(pth, f"{time.time() - t0:.2f}s")
         return
     workers = int(os.environ.get("WORKERS", "2"))
     bounds = [int(NFRAMES * i / workers) for i in range(workers + 1)]

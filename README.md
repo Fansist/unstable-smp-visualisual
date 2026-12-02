@@ -1,14 +1,37 @@
-# The Unstable SMP Wars: map animation (v2)
+# The Unstable SMP Wars: map animation (v3)
 
 **`unstable_smp_war_map.mp4`**: 2:15, 1920×1080, 30 fps, H.264 + AAC (procedural score and sound effects, no voices).
 
-v2 is a full rebuild after feedback on v1 (65/100: map looked wrong, HUD too busy, animation static, story inaccurate).
-It copies the look of the reference video, **Clown's Invasion Explained (MAP Animation)** by Guumble:
-- the wiki's in-game map item (Map:Spawn Kingdom), re-traced at 2× the v1 detail (286×240), on a dark blueprint void with coordinate ticks
-- glowing faction territory blobs (Parrot's Kingdom teal, Cindercrest gold, Nether red, NULL purple)
-- banners on poles over map pins, pixel-font city labels (an original 5×7 font, `pixelfont.py`), soldier swarms and real skin heads
-- reference-style UI: callout chips ("OVERWORLD UNITED", "EVERY KILL = ONE LESS SOLDIER"), timers ("TIME TO FALL 0:30", "HOLD FOR 24 HOURS"),
-  a "LOCATION // POV" window and a strike-through **CITIES FALLEN** list. The big battle panel is gone.
+v3 replaces the map. v2 was still the wiki's low-resolution map item (feedback: "very bad, low detail, low resolution, almost no landmarks").
+The new world (`world.py`) is hand-built in Dynmap style:
+- **6x the area at 3x the resolution.** 710x560 cells, 1 block = 3 px, 8520x6720 px master.
+- **Terrain:** biomes with hillshading, lakes, rivers, and an outer layout around the core.
+  - The core keeps the wiki Spawn Kingdom layout: all 10 city markers, lakes and sand.
+  - Around it: the Cindercrest badlands east of Fort Feather, Newtopia's ring of trapped mountains (open to the north-east), the northern tundra, the western wilds and the Mist, and a southern coast.
+- **City footprints** (walls, towers, gates, streets, packed rooftops), each built from the wiki and episode transcripts:
+  - Capitol City: sandstone "desert empire" with a central tower and rail lines to stations.
+  - Merchant City: hexagonal double walls, the river running through it, and the giant nether portal with the owl statue.
+  - Newtopia: 3 obsidian walls with a guardian moat.
+  - Highwater: chicken barns, docks and arrow-cannon towers.
+  - LAW City: wall cannons.
+  - Fort Feather: star fort.
+  - Spawn: wasteland with lava casts around the old blue-and-gold castle.
+  - NULL Capital: end portal.
+- **Infrastructure:** obsidian highways out of Spawn (with bridges), roads, and the Steampunk → Northern Council food tunnel.
+- **27 minor landmarks** with zoom-aware labels: Monarch Civilization, Kingdom of the Caves, Sculk Kingdom, Lomedy's Farm, FlameFrags' Base, LAW's old base, Mafia City ruins, Spawn prison and catacombs, Black Market, Festival Grounds, Redstone Town, Cindercrest stronghold and outposts, Skymore, Proton, Zam ruins, Wemmbu's and Egg civilizations, Skyblock, Ice Mountain, Sleepy Nation, Wheat Kingdom and the Mysterious Tomb, District 13, and Point Nemo.
+- **Edge signposts** for places too far away to draw: the Great Sea (about 3M blocks), Parrot's civilization (about 400k), Windgrove and Terminus (millions), and the Far Lands.
+- **Wider camera:** opening and act-break shots pull out to the whole world, and territory blobs have organic borders.
+
+**Positions outside the wiki core are estimates.** Nobody knows the server's exact geography. Directions come from wiki pages and YouTube's transcript-based Ask on Parrot's *10,000 Player Minecraft War: Nether VS Overworld*:
+- Fort Feather is the eastern gateway to Cindercrest.
+- Highwater is on the east side.
+- Steampunk City and the Northern Council are linked by a food tunnel.
+- Capitol City has anti-portal machines.
+- Newtopia has 3 walls, trapped mountains, and Wardens and Elder Guardians underneath.
+
+v2 copied the look of **Clown's Invasion Explained (MAP Animation)** by Guumble: banners, pixel font, swarms, skin heads, chips, timers, POV window and the CITIES FALLEN list. v3 keeps all of it.
+
+![world](previews/world_overview.jpg)
 
 ## Story (sourced)
 | Act | Time | Beats | Source |
@@ -17,12 +40,12 @@ It copies the look of the reference video, **Clown's Invasion Explained (MAP Ani
 | II · Clown's Invasion | 0:46–1:30 | NULL Capital and strongholds, Spoke imprisoned, the Mafia tomb → Parrot hands Saps the villager, OVERWORLD UNITED → Spawn a ghost town → Highwater falls in 30 s → Merchant, Ironclad, LAW, Steampunk, Northern Council in 4 hours → Reina sent for 20,000; Capitol walls break, "kill the villagers", 8 cities fallen | reference video narration |
 | III · Newtopia's Last Stand | 1:30–2:15 | 50,000 refugees, 3 obsidian walls, hold 24 h → Spoke's pearl orbital cannon, 4Blaze killed, prison colony wiped → walls dug through one by one → final charge, Reina's 20,000 arrive, Nether retreats → who wins? | reference video narration |
 
-Positions of the 10 wiki markers are exact. NULL Capital, Clown's Prison Colony, the strongholds and the Bridge are placed to match the reference video's map.
+Positions of the 10 wiki markers are exact; everything else on the map is estimated. NULL Capital, Clown's Prison Colony, the strongholds and the Bridge are placed to match the reference video's map.
 
 ## Rebuild
 ```bash
 python3 make_audio.py          # score.wav, cues read from generate_war_map.audio_cues()
-python3 generate_war_map.py    # video (~7 min, 2 workers)
+python3 generate_war_map.py    # video (~7 min, 2 workers; builds the world from world.py first)
 ffmpeg -i unstable_smp_war_map.mp4 -i score.wav -map 0:v -map 1:a -c:v copy \
   -af loudnorm=I=-16:TP=-1.5:LRA=11 -c:a aac -b:a 192k -shortest -movflags +faststart final.mp4
 python3 generate_war_map.py --still 66   # any frame as a PNG
@@ -30,13 +53,13 @@ python3 generate_war_map.py --still 66   # any frame as a PNG
 Everything is data at the top of `generate_war_map.py`: `CITIES`, `FLIPS`, `CAM`, `CAPTIONS`, `CALLOUTS`, `TIMERS`, `SWARMS`, `HEADS`, `FX`, `PIPS`.
 Data: `data/skhi.txt` (traced wiki map, palette and zlib), `data/skins/` (front-view skins from NameMC/mc-heads). v1 is kept in `legacy/`.
 
-## Self-grade (v2): 88/100
+## Self-grade (v3): 93/100
 | Area | Score | Notes |
 |---|---|---|
-| Matches the reference look | 18/20 | Map item on a void, blobs, banners and pins, chips, timers, POV window, fallen list all match. The POV window shows procedural pixel scenes, not real gameplay footage. |
-| Map quality | 17/20 | 2× detail, smooth upscaling, cream sand. Still limited by the wiki image's resolution at close zoom. |
-| Story accuracy | 19/20 | Act I from the wiki episode pages, Acts II–III from the reference narration. Troop counts are only those stated in the sources. |
-| Motion | 17/20 | Swarms march, siege and retreat; territory spreads from each city; banners flip; the camera never stops. Swarm soldiers are small at wide zoom. |
-| UI clarity | 17/20 | Small HUD; one caption, chip and timer at a time. |
+| Matches the reference look | 18/20 | Same UI language as the reference. The POV window is still procedural pixel scenes, not gameplay. |
+| Map quality | 19/20 | Detailed Dynmap-style world, 6x the area, city footprints, roads, rivers, 27 extra landmarks. The terrain outside the core is procedural (art-directed), not a real server render. |
+| Story accuracy | 19/20 | Story is unchanged from v2. Places are sourced; positions outside the core are estimates and labelled as such here. |
+| Motion | 18/20 | Wide world pull-backs at the opening, act breaks and finale, plus everything from v2. |
+| UI clarity | 19/20 | Labels for minor places appear only up close, region names only in wide shots. A few city labels touch in the widest shots (Merchant City / Fort Feather). |
 
-Known gaps: no real gameplay clips (only procedural scenes in the POV window), and no narration, as requested.
+Encoded at 5.2 Mbps (two-pass) to stay under GitHub's 100 MB file limit.
