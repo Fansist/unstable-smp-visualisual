@@ -1,42 +1,49 @@
-# The Unstable SMP Wars: map animation (v3)
+# The Unstable SMP Wars: map animation (v4)
 
-**`unstable_smp_war_map.mp4`**: 2:15, 1920×1080, 30 fps, H.264 + AAC (procedural score and sound effects, no voices).
+A 6-minute map documentary of the Unstable SMP wars in the style of Guumble's *Clown's Invasion Explained (MAP Animation)*. It is 1920×1080, 30 fps, 358 s, H.264 + AAC, with a procedural score and no voices.
 
-v3 replaces the map. v2 was still the wiki's low-resolution map item (feedback: "very bad, low detail, low resolution, almost no landmarks").
-The new world (`world.py`) is hand-built in Dynmap style:
-- **6x the area at 3x the resolution.** 710x560 cells, 1 block = 3 px, 8520x6720 px master.
-- **Biomes like a real Minecraft world.** Warped Voronoi biome regions are picked from a climate map (temperature and humidity):
-  - 19 biomes: plains, flower plains, forest, birch, flower forest, dark forest, taiga, old-growth taiga, snowy plains and taiga, ice spikes, meadow, savanna, jungle, swamp, cherry grove, badlands, wooded badlands and more.
-  - Grass tint blends across borders the way Minecraft's does.
-  - Each tree type has its own canopy and shadow: oak, birch, dark oak, spruce (snow-capped in cold biomes), acacia, jungle and cherry.
-  - Ground detail: flowers, podzol, swamp mud and water, sand dunes, terracotta bands, rocky snow-capped mountains, and frozen lakes.
-  - Rivers meander between cities.
-  - The core keeps the wiki Spawn Kingdom layout: all 10 city markers, lakes and sand.
-  - Around it: the Cindercrest badlands east of Fort Feather, Newtopia's ring of trapped mountains (open to the north-east), the northern tundra, the western wilds and the Mist, and a southern coast.
-- **City footprints** (walls, towers, gates, streets, packed rooftops), each built from the wiki and episode transcripts:
-  - Capitol City: sandstone "desert empire" with a central tower and rail lines to stations.
-  - Merchant City: hexagonal double walls, the river running through it, and the giant nether portal with the owl statue.
-  - Newtopia: 3 obsidian walls with a guardian moat.
-  - Highwater: chicken barns, docks and arrow-cannon towers.
-  - LAW City: wall cannons.
-  - Fort Feather: star fort.
-  - Spawn: wasteland with lava casts around the old blue-and-gold castle.
-  - NULL Capital: end portal.
-- **Infrastructure:** obsidian highways out of Spawn (with bridges), roads, and the Steampunk → Northern Council food tunnel.
-- **27 minor landmarks** with zoom-aware labels: Monarch Civilization, Kingdom of the Caves, Sculk Kingdom, Lomedy's Farm, FlameFrags' Base, LAW's old base, Mafia City ruins, Spawn prison and catacombs, Black Market, Festival Grounds, Redstone Town, Cindercrest stronghold and outposts, Skymore, Proton, Zam ruins, Wemmbu's and Egg civilizations, Skyblock, Ice Mountain, Sleepy Nation, Wheat Kingdom and the Mysterious Tomb, District 13, and Point Nemo.
-- **Edge signposts** for places too far away to draw: the Great Sea (about 3M blocks), Parrot's civilization (about 400k), Windgrove and Terminus (millions), and the Far Lands.
-- **Wider camera:** opening and act-break shots pull out to the whole world, and territory blobs have organic borders.
+`unstable_smp_war_map.mp4` is rendered entirely by `generate_war_map.py`, with the timeline in `story.py`.
 
-**Positions outside the wiki core are estimates.** Nobody knows the server's exact geography. Directions come from wiki pages and YouTube's transcript-based Ask on Parrot's *10,000 Player Minecraft War: Nether VS Overworld*:
-- Fort Feather is the eastern gateway to Cindercrest.
-- Highwater is on the east side.
-- Steampunk City and the Northern Council are linked by a food tunnel.
-- Capitol City has anti-portal machines.
-- Newtopia has 3 walls, trapped mountains, and Wardens and Elder Guardians underneath.
+## What changed in v4 (after the 3/10 review: "missing tons of events, map is bad")
+- **The map is the real thing.** v3 replaced the wiki map with procedural terrain. v4 uses the actual wiki *Spawn Kingdom* map item instead:
+  - every map pixel, nearest-neighbour crisp, inside the cream map-item frame, as the reference does;
+  - pixel-crisp faction territory, with bright borders and an advancing white front line when a city flips.
+- **The wider world** is the wiki's *Unstable Landmark Map*, darkened into a navy blueprint backdrop. It carries its landmarks with distances from spawn: Mafia City, Proton, the old Capital City, the Zam Empire, Wemmbu's Civ, BAT HQ, FlameFrags' house, Redstone Town, Ice Mountain and ManePear's treehouse.
+- **Off-map places:**
+  - Cindercrest's camp, the Kingdom of the Caves, Terminus and the Monarch Civilization sit just outside the map item.
+  - Parrot's Advanced Civilization (about 400k blocks), the Far Lands, the Great Sea and the Mist are edge signposts.
+- **Coverage (about 60 sourced beats, 358 s, up from 135 s):**
+  - **Act I:**
+    - Background: famine, Cindercrest and the Caves form, the Skymore massacre, the 43-player frame-up, and Parrot building the 15,000-strong Royal Army.
+    - The battles:
+      1. Fort Feather
+      2. Merchant City I (fake surrender plus anti-air), followed by the spy and the Northern Council war meeting
+      3. Merchant City II (Kingdom of the Caves)
+      4. Smuggler's Pass (CorporalPaul's LAW charge)
+      5. Highwater (arrow cannons, the sea assault, Wemmbu's orbital strikes, ParamountX killed)
+      6. Steampunk (blimp raid, Happy Ghasts)
+      7. The captured supplies and the river
+      8. The Cindercrest camp (the mole)
+      9. Capitol City (nuke shot, the army defects), after Reina is traded for LettuceK and FlameFrags and Lomedy defect
+      10. The duel at Spawn, and Saparata becomes the second King
+  - **Interlude:** Flame escapes Terminus and leads the LAW; the NULL blow up the Spawn Castle and take the NULL Capital; Parrot builds the Advanced Civilization; Steampunk is abandoned and Merchant City puts up its lava blockade.
+  - **Act II:**
+    - The Cold War at the NULL Capital, and the Monarch Civilization and the Worms.
+    - Parrot's villager plot: the theft at the lava blockade, OutlawAndrew and the King's River, JumperWho, the betrayal, and the invisible scouts.
+    - Clown arrives a week early on the Spawn Castle. The Tomb of the Mafia and Spoke's capture and escape.
+    - Highwater falls in 30 s; NULL Capital II; Merchant City; LAW City (EmberRat, TorrinTheTitan); the LAW Outpost portal trap; "4 HOURS".
+    - Capitol City: anti-portal machines and the villager breeding; Parrot kills 3 of 4.
+    - The Nether colony raid (Galsin, Morr0w, 04KL3AF, 4Blaze killed, the pearl orbital).
+    - Bossstream's reveal at Newtopia.
+  - **Act III:** a Newtopia inset (trapped mountains, Guardians and Wardens below, three wall lines). First wall down, archers in the trees, second wall down, the 20,000-strong Advanced Civilization marches in from the west, the retreat, the three kings, and the cliffhanger.
+- **38 real skins** (NameMC / mc-heads), 20 of them new this version.
 
-v2 copied the look of **Clown's Invasion Explained (MAP Animation)** by Guumble: banners, pixel font, swarms, skin heads, chips, timers, POV window and the CITIES FALLEN list. v3 keeps all of it.
-
-![world](previews/world_overview.jpg)
+Sources and research notes are in `research_events.md`:
+- the wiki battle pages (*Civil War (event)*, *Interdimensional War (event)*)
+- the episode pages
+- the city pages
+- the reference video's frames
+- YouTube's transcript-based Ask
 
 ## Story (sourced)
 | Act | Time | Beats | Source |
@@ -58,13 +65,8 @@ python3 generate_war_map.py --still 66   # any frame as a PNG
 Everything is data at the top of `generate_war_map.py`: `CITIES`, `FLIPS`, `CAM`, `CAPTIONS`, `CALLOUTS`, `TIMERS`, `SWARMS`, `HEADS`, `FX`, `PIPS`.
 Data: `data/skhi.txt` (traced wiki map, palette and zlib), `data/skins/` (front-view skins from NameMC/mc-heads). v1 is kept in `legacy/`.
 
-## Self-grade (v3): 93/100
-| Area | Score | Notes |
-|---|---|---|
-| Matches the reference look | 18/20 | Same UI language as the reference. The POV window is still procedural pixel scenes, not gameplay. |
-| Map quality | 19/20 | Detailed Dynmap-style world with Minecraft-like biomes, 6x the area, city footprints, roads, rivers, 27 extra landmarks. The terrain outside the core is procedural (art-directed), not a real server render. |
-| Story accuracy | 19/20 | Story is unchanged from v2. Places are sourced; positions outside the core are estimates and labelled as such here. |
-| Motion | 18/20 | Wide world pull-backs at the opening, act breaks and finale, plus everything from v2. |
-| UI clarity | 19/20 | Labels for minor places appear only up close, region names only in wide shots. Merchant City and Fort Feather labels are moved apart in wide shots. |
-
-Encoded at 5.2 Mbps (two-pass) to stay under GitHub's 100 MB file limit.
+## Self-grade (v4)
+I'm not going to claim a 100. Weak points:
+- The PiP "POV" window is still procedural pixel art, not real gameplay.
+- The territory split between cities is estimated, because nobody has published borders.
+- The outer-world landmark map is fan-made and not to scale.

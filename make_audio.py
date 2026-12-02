@@ -143,7 +143,7 @@ for (tc, kind, val) in G.audio_cues():
         for i in range(10): add(warden_thud(), tc + 0.2 + i * 0.12, rng.uniform(-0.6, 0.6), 0.6)
     elif kind == "wallbreak": add(boom(1.3), tc, 0, 1.0); add(thunk(), tc, 0, 1.0)
     elif kind == "ticks30":
-        for s_ in range(30): add(tick(), 64.65 + 0.05 * 5.17 + s_ * (0.87 * 5.17) / 30, 0.3, 1.6)
+        for s_ in range(30): add(tick(), tc + s_ * (val - tc) / 30, 0.3, 1.6)
     elif kind == "flip": add(boom(0.45), tc, pan, 0.45); add(thunk(), tc + 0.05, pan, 0.6)
     elif kind == "chip": add(thunk(), tc, 0, 0.55); add(tick(), tc, 0, 1.2)
     elif kind == "whoosh": add(whoosh(0.5), tc - 0.1, 0.6, 0.7)
