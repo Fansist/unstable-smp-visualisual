@@ -156,11 +156,11 @@ def build(wiki_water, wiki_sand, city_uv, log=print):
     opening = np.exp(-((((ang - math.atan2(-57, 30)) + math.pi) % (2 * math.pi) - math.pi) / 0.55) ** 2)
     mt = np.exp(-((dd - 27 - (n5 - 0.5) * 16) / 7.5) ** 2) * (1 - 0.95 * opening) * (0.6 + 0.8 * n4) + 0.55 * gauss(nu - 40, nv + 20, 40, 34)
     # northern range and tundra peaks, western ridge, ice mountain spikes, badland mesas
-    mt += 0.9 * smooth(-V, 55, 120) * (0.6 + 0.4 * ridged)
+    mt += 0.95 * smooth(-V, 50, 120) * smooth(n5 + 0.35 * ridged, 0.5, 0.8)
     mt += 0.75 * np.exp(-((U + 80) / 18) ** 2) * smooth(V, -150, -60) * (1 - smooth(V, 260, 320)) * (0.4 + 0.6 * ridged)
     mt += 1.1 * gauss(150, -100, 16, 12) * (0.5 + 0.5 * n1)
     mt += 0.45 * gauss(-10, 40, 30, 26) * ridged
-    E += 0.55 * mt * (0.55 + 0.45 * ridged) + 0.22 * np.clip(mt, 0, 1) * (n6 - 0.5)
+    E += 0.55 * mt * (0.55 + 0.45 * ridged) + 0.22 * np.clip(mt, 0, 1) * (n6 - 0.5) + 0.30 * np.clip(mt, 0, 1) * ((1 - np.abs(2 * n6 - 1)) ** 2 - 0.4) + 0.12 * np.clip(mt, 0, 1) * ((1 - np.abs(2 * n4 - 1)) ** 3)
     mesa = smooth(U + (n1 - 0.5) * 90 + (n3 - 0.5) * 30, 280, 330) * (1 - smooth(V, 250, 290))
     E += mesa * (0.12 * np.floor((n2 * 0.6 + ridged * 0.25 + n4 * 0.15) * 7) / 7 + 0.05 * n6)
     # core follows the wiki map: lakes and sand
@@ -186,8 +186,19 @@ def build(wiki_water, wiki_sand, city_uv, log=print):
     # --- rivers (rasterised on the block grid)
     rmask = Image.new("L", (NBX, NBY), 0); rd = ImageDraw.Draw(rmask)
     rng = np.random.default_rng(4)
-    for pts, w0, w1 in RIVERS:
-        cps = catmull(pts, 10); nn = len(cps)
+    cvals = list(city_uv.values())
+    for ri, (pts, w0, w1) in enumerate(RIVERS):
+        cps = catmull(pts, 24); nn = len(cps)
+        sacc = 0.0; mc = []
+        for i in range(nn):
+            if i: sacc += math.hypot(cps[i][0] - cps[i - 1][0], cps[i][1] - cps[i - 1][1])
+            j0, j1 = max(0, i - 1), min(nn - 1, i + 1)
+            tx, ty = cps[j1][0] - cps[j0][0], cps[j1][1] - cps[j0][1]; tl = math.hypot(tx, ty) or 1
+            off = 2.6 * math.sin(sacc / 6.0 + ri) + 1.2 * math.sin(sacc / 2.4 + 2 * ri)
+            dmin = min(math.hypot(cps[i][0] - a_[0], cps[i][1] - a_[1]) for a_ in cvals)
+            off *= min(1.0, max(0.0, (dmin - 8) / 14))
+            mc.append((cps[i][0] - ty / tl * off, cps[i][1] + tx / tl * off))
+        cps = mc
         for i in range(nn - 1):
             w = (w0 + (w1 - w0) * i / nn) * BPC * 1.3
             a = B(*cps[i]); b = B(*cps[i + 1])
@@ -197,91 +208,153 @@ def build(wiki_water, wiki_sand, city_uv, log=print):
     E = np.where(river, np.minimum(E, -0.03), E)
     water = E < 0
     depth = np.clip(-E, 0, 0.6)
-    # --- biomes
-    temp = 0.55 + 0.45 * smooth(V, -40, 120) - 0.5 * smooth(-V + (n1 - 0.5) * 80 + (n5 - 0.5) * 30, 40, 130) + (n1 - 0.5) * 0.3
-    moist = n2 * 0.7 + 0.3 * n1
-    desert = np.clip(wsB * 1.3 + 0.9 * gauss(96, 128, 34, 26) + 0.7 * gauss(120, 40, 40, 44) * (n1 > 0.45) +
-                     0.5 * gauss(196, 238, 26, 16) - 0.25, 0, 1)
+    # --- biomes: Minecraft-style regions (warped Voronoi cells) picked from a climate map
+    from scipy.spatial import cKDTree
+    rs = np.random.default_rng(101)
+    SP = 32.0
+    gu = np.arange(U0 - SP, U0 + WU + SP, SP); gv = np.arange(V0 - SP, V0 + WV + SP, SP)
+    su_, sv_ = np.meshgrid(gu, gv); su_ = su_.ravel() + rs.uniform(-0.45, 0.45, su_.size) * SP; sv_ = sv_.ravel() + rs.uniform(-0.45, 0.45, sv_.size) * SP
+    Uw = U + (n1 - 0.5) * 40 + (n4 - 0.5) * 26 + (n6 - 0.5) * 9; Vw = V + (n2 - 0.5) * 40 + (n5 - 0.5) * 26 + (n6[::-1, ::-1] - 0.5) * 9
+    _, rid = cKDTree(np.c_[su_, sv_]).query(np.c_[Uw.ravel(), Vw.ravel()], workers=-1)
+    rid = rid.reshape(NBY, NBX).astype(np.int32)
+    del Uw, Vw
+    nreg = su_.size; rr = rs.random(nreg); rh = rs.random(nreg)
+    T = 0.58 - 0.62 * smooth(-sv_, 10, 130) + 0.30 * smooth(su_, 250, 380) + 0.12 * smooth(sv_, 180, 300) + (rr - 0.5) * 0.30
+    Hm = 0.50 + 0.28 * smooth(-su_, -20, 140) - 0.40 * smooth(su_, 270, 380) + 0.15 * smooth(sv_, 200, 290) + (rh - 0.5) * 0.45
+    BIOMES = ["plains", "flower_plains", "forest", "birch", "flower_forest", "dark_forest", "taiga", "old_taiga", "snowy_plains",
+              "snowy_taiga", "ice_spikes", "savanna", "jungle", "swamp", "cherry", "badlands", "wooded_badlands", "meadow", "sparse_forest"]
+    BI = {k: i for i, k in enumerate(BIOMES)}
+    breg = np.zeros(nreg, np.int32)
+    for i in range(nreg):
+        t, h, u_, v_ = T[i], Hm[i], su_[i], sv_[i]; q = rs.random()
+        if t < 0.16: b_ = "ice_spikes" if (q < 0.18 and h < 0.5) else ("snowy_taiga" if h > 0.5 else "snowy_plains")
+        elif t < 0.34: b_ = "old_taiga" if (h > 0.62 and q < 0.5) else "taiga" if h > 0.38 else "snowy_taiga" if t < 0.22 else "meadow"
+        elif t < 0.70:
+            if h > 0.86: b_ = "swamp"
+            elif h > 0.66: b_ = "dark_forest" if q < 0.30 else "forest"
+            elif h > 0.52: b_ = ["forest", "birch", "flower_forest", "forest"][int(q * 4)]
+            elif h > 0.36: b_ = ["plains", "sparse_forest", "birch", "plains", "flower_plains"][int(q * 5)]
+            else: b_ = "plains" if q < 0.7 else "flower_plains"
+        elif t < 0.86: b_ = "jungle" if h > 0.62 else "savanna" if h < 0.42 else ("forest" if q < 0.5 else "plains")
+        else: b_ = "badlands" if (u_ > 290 and q < 0.75) else "wooded_badlands" if u_ > 290 else "savanna"
+        if 286 < u_ < 460 and -60 < v_ < 250 and t >= 0.7 and b_ not in ("jungle",): b_ = "badlands" if q < 0.65 else "wooded_badlands"
+        if math.hypot(u_ - nu, v_ - nv) < 40: b_ = "dark_forest" if q < 0.6 else "old_taiga" if q < 0.8 else "forest"
+        if math.hypot(u_ - 170, v_ - 64) < 16: b_ = "cherry"
+        breg[i] = BI[b_]
+    bio = breg[rid]; del rid
+    def isb(*names): return np.isin(bio, [BI[n] for n in names])
     desert = np.clip(wsB * 1.3 * smooth(cdist + (n1 - 0.5) * 50, 22, 40) + 0.9 * gauss(96, 128, 34, 26) + 0.7 * gauss(120, 40, 40, 44) * (n1 > 0.45) + 0.6 * gauss(196, 236, 30, 18) - 0.25, 0, 1)
-    desert = (desert + (n3 - 0.5) * 0.3) > 0.42
-    snow = (temp < 0.18) | ((E > 0.62) & (temp < 0.7)) | (E > 0.78)
-    stone = (E > 0.52) & ~snow
-    badl = (mesa > 0.5) & (n1 + 0.2 * (n3 - 0.5) > 0.32) & ~stone & ~snow
-    darkf = (gauss(nu - 6, nv + 18, 46, 38) * (0.6 + 0.6 * moist) > 0.5) & ~stone
-    taiga = (temp < 0.42) & ~snow & ~stone
-    swamp = (gauss(-50, 240, 50, 26) * moist > 0.35)
-    cherry = gauss(170, 64, 9, 7) * (0.5 + n3) > 0.6
-    fw = smooth(moist + (n4 - 0.5) * 0.45, 0.40, 0.55) * (~badl)
-    forest = (fw > 0.5) & ~desert & ~badl
+    desert = ((desert + (n3 - 0.5) * 0.3) > 0.42) | (isb("savanna") & (n5 > 0.72))
+    snowy = isb("snowy_plains", "snowy_taiga", "ice_spikes")
+    snow = (snowy & (E < 0.6)) | (E > 0.70) | ((E > 0.56) & (n6 > 0.55))
+    stone = (E > 0.48) & ~snow
+    badl = isb("badlands", "wooded_badlands") & ~stone & ~snow & ~desert
+    darkf = isb("dark_forest") & ~stone & ~snow & ~desert
     mist = smooth(-U + (n2 - 0.5) * 70, 120, 175)
-    # spawn wasteland
     su, sv = SPAWN; ds = np.hypot(U - su, V - sv)
     waste = ds + (n3 - 0.5) * 10 + (n1 - 0.5) * 6 < 9.5
-    # --- colours
+    # --- ground colours (Dynmap-like top textures, biome-blended like Minecraft grass tint)
+    GC = {"plains": (122, 164, 76), "flower_plains": (126, 168, 76), "forest": (98, 146, 60), "birch": (116, 160, 78),
+          "flower_forest": (110, 160, 70), "dark_forest": (72, 116, 46), "taiga": (98, 132, 86), "old_taiga": (112, 94, 60),
+          "snowy_plains": (236, 240, 248), "snowy_taiga": (232, 236, 246), "ice_spikes": (214, 228, 248), "savanna": (170, 164, 86),
+          "jungle": (84, 156, 44), "swamp": (90, 104, 58), "cherry": (134, 176, 92), "badlands": (190, 112, 66),
+          "wooded_badlands": (160, 132, 76), "meadow": (128, 176, 110), "sparse_forest": (112, 156, 70)}
+    gtab = np.array([GC[b] for b in BIOMES], np.float32)
     rng0 = np.random.default_rng(31)
-    col = np.zeros((NBY, NBX, 3), np.float32)
-    grass = np.stack([92 + 30 * moist - 20 * (1 - temp), 140 + 26 * moist, 56 + 10 * moist], -1)
-    col[:] = grass
-    fcol = np.array((66, 110, 42), np.float32) + (n4[..., None] - 0.5) * 24
-    col[:] = col * (1 - fw[..., None]) + fcol * fw[..., None]
-    col *= (0.93 + 0.14 * n4)[..., None]
-    col[taiga] = (80, 108, 80)
-    col[darkf] = (52, 86, 36)
-    col[swamp & ~water] = (78, 98, 52)
-    col[cherry] = (226, 168, 196)
-    sandc = np.array((220, 206, 156), np.float32)
-    col[desert] = sandc + (n3[desert, None] - 0.5) * 26
-    bands = [(170, 84, 44), (196, 122, 70), (150, 76, 56), (210, 150, 96), (178, 104, 64), (226, 176, 120)]
+    col = gtab[bio]
+    col = ndimage.uniform_filter(col, size=(13, 13, 1))           # biome blend at borders
+    col *= (0.90 + 0.20 * n6)[..., None] * (0.95 + 0.10 * n4)[..., None]
+    # podzol / coarse dirt patches in old taiga, mud in swamps, dry grass in savanna
+    pod = isb("old_taiga") & (n6 > 0.5); col[pod] = np.array((96, 74, 46), np.float32) * (0.9 + 0.2 * n4[pod, None])
+    og = isb("old_taiga") & ~pod; col[og] = (88, 124, 76)
+    mud = isb("swamp") & (n6 < 0.32); col[mud] = (70, 62, 54)
+    # desert dunes
+    dune = 0.95 + 0.05 * np.sin((U * 0.9 + V * 0.5) * 1.3 + n4 * 30 + n6 * 10) + 0.06 * (n6 - 0.5)
+    sandc = np.array((222, 208, 158), np.float32)
+    col[desert] = sandc * dune[desert, None]
+    # badlands terracotta bands
+    bands = [(170, 84, 44), (196, 122, 70), (150, 76, 56), (214, 160, 108), (178, 104, 64), (226, 186, 140), (160, 96, 80), (206, 132, 60)]
     bidx = (np.clip(E, 0, 1) * 110 + n4 * 6 + n6 * 2).astype(int) % len(bands)
-    bcol = np.array(bands, np.float32)[bidx]
-    col[badl] = (bcol[badl] * 0.85 + 22) * (0.9 + 0.2 * n4[badl, None])
-    shrub = badl & (np.random.default_rng(8).random(badl.shape) < 0.01); col[shrub] = (110, 90, 40)
-    stc = np.array((126, 126, 122), np.float32) * (0.78 + 0.44 * n6[..., None]) + (n2[..., None] - 0.5) * 30
+    bcol = np.array(bands, np.float32)[bidx] * 0.9 + 14
+    col[badl] = bcol[badl]
+    wb = isb("wooded_badlands") & badl & (E > 0.25) & (n5 > 0.45); col[wb] = (128, 124, 64)
+    # mountains: stone, gravel, snow caps
+    stc = np.array((128, 128, 124), np.float32) * (0.78 + 0.44 * n6[..., None]) + (n2[..., None] - 0.5) * 30
     n7 = ndimage.gaussian_filter(rng0.random((NBY, NBX), dtype=np.float32), 0.8)
     stc *= (0.8 + 0.6 * (n7[..., None] - 0.5) * 4).clip(0.7, 1.25)
     col[stone] = stc[stone]
     grav = stone & (n4 > 0.62); col[grav] = (150, 142, 134)
-    col[snow] = (np.array((236, 240, 248), np.float32) * (0.94 + 0.08 * n6[..., None]))[snow]
-    col *= (0.94 + 0.12 * n6)[..., None]
+    sc = np.array((238, 242, 250), np.float32) * (0.93 + 0.08 * n6[..., None]) - np.array((10, 6, 0)) * (n7[..., None] > 0.55)
+    col[snow] = sc[snow]
+    # ice spikes
+    ice = isb("ice_spikes") & (rng0.random((NBY, NBX)) < 0.012)
+    ice = ndimage.binary_dilation(ice, iterations=1) & ~water
+    col[ice] = (150, 184, 236)
+    # flowers & tall grass specks
+    fl = isb("flower_plains", "flower_forest", "meadow", "cherry", "plains") & ~desert & ~water
+    fr = rng0.random((NBY, NBX))
+    fd = np.where(isb("flower_forest", "flower_plains"), 0.05, np.where(isb("meadow", "cherry"), 0.03, 0.004))
+    fmask = fl & (fr < fd)
+    fcols = np.array([(232, 210, 60), (220, 60, 50), (240, 240, 240), (150, 110, 220), (240, 140, 40), (90, 130, 230)], np.float32)
+    col[fmask] = fcols[(fr[fmask] * 1e4).astype(int) % len(fcols)]
+    tg = ~fmask & ~desert & ~snow & ~stone & ~badl & (fr > 0.97); col[tg] *= 1.12
     # beaches
     wd = ndimage.distance_transform_edt(~water)
-    beach = (wd > 0) & (wd < 1.5) & ~stone & ~snow & ~river & (E < 0.24)
-    beach &= (n4 > 0.42) | desert
-    col[beach] = (204, 192, 146)
-    # mist: desaturate and lighten
-    g = col.mean(-1, keepdims=True); mm = mist[..., None]
-    col[:] = col * (1 - mm) + (col * 0.35 + g * 0.45 + 70) * mm
+    beach = (wd > 0) & (wd < 1.6) & ~stone & ~snow & ~river & (E < 0.24)
+    beach &= (n4 > 0.40) | desert
+    col[beach] = (212, 200, 150)
+    gbeach = (wd > 0) & (wd < 2.6) & snowy & ~river; col[gbeach] = (160, 160, 168)
     # wasteland at Spawn: lava casts, blackstone, wither craters
-    wc = np.array((70, 66, 66), np.float32) + (n2[..., None] - 0.5) * 30
+    wc = np.array((76, 70, 66), np.float32) + (n2[..., None] - 0.5) * 30
     col[waste] = wc[waste]
-    cast = waste & (n1 > 0.55); col[cast] = (40, 38, 42)
+    cast = waste & (n1 > 0.55); col[cast] = (42, 40, 44)
     lava = waste & (np.random.default_rng(9).random(waste.shape) < 0.006); col[lava] = (240, 120, 30)
-    # water
-    wcol = np.array((44, 74, 172), np.float32)[None, None] * (1 - depth[..., None] * 0.9) + np.array((70, 108, 206), np.float32) * 0
+    # water: depth tint, swamp and frozen variants
     shallow = np.clip(1 - depth / 0.12, 0, 1)[..., None]
-    wcol = np.array((40, 66, 160), np.float32) * (1 - shallow) + np.array((72, 112, 204), np.float32) * shallow
+    wcol = np.array((40, 66, 160), np.float32) * (1 - shallow) + np.array((70, 112, 204), np.float32) * shallow
     wcol *= (1 - np.clip(depth[..., None] - 0.12, 0, 0.5) * 0.9)
+    inland = (land > 0.06)[..., None]
+    sw = (isb("swamp")[..., None] & inland); wcol = np.where(sw, wcol * 0.45 + np.array((52, 80, 60), np.float32) * 0.55, wcol)
+    warm = smooth(V, 250, 330)[..., None] * smooth(U, 150, 300)[..., None] * shallow
+    wcol = wcol * (1 - 0.6 * warm) + np.array((60, 170, 200), np.float32) * 0.6 * warm
     col[water] = wcol[water]
+    frozen = water & snowy & (land > 0.06) & ((n6 > 0.35) | (wd < 1)); col[frozen] = (170, 196, 240)
     log(f"  biomes {time.time() - t0:.1f}s")
-    # --- trees (canopy stamps)
+    # --- trees: one canopy layer per tree type (oak, birch, dark oak, spruce, acacia, jungle, cherry, swamp oak)
     rng = np.random.default_rng(21)
-    dens = np.zeros((NBY, NBX), np.float32)
-    dens += (0.002 + 0.012 * n4) * (~water & ~desert & ~badl & ~stone & ~snow & ~waste)
-    dens += 0.13 * fw * ~desert + 0.26 * darkf + 0.12 * taiga + 0.04 * swamp + 0.10 * cherry + 0.05 * (snow & (E < 0.6))
-    dens *= ~water & ~waste & ~beach
-    seeds = rng.random((NBY, NBX)) < dens * 0.55
-    dist, (iy, ix) = ndimage.distance_transform_edt(~seeds, return_indices=True)
-    rad = np.where(darkf[iy, ix], 2.4, np.where(taiga[iy, ix], 1.4, 1.5 + 0.9 * n6[iy, ix]))
-    can = (dist <= rad) & ~water
-    base = np.where(darkf[iy, ix, None], np.array((34, 62, 24)), np.where(taiga[iy, ix, None], np.array((44, 72, 52)),
-                    np.where(cherry[iy, ix, None], np.array((236, 150, 190)), np.array((52, 98, 34)))))
-    shade = 1.15 - 0.35 * (dist / np.maximum(rad, 1e-3))[..., None]
-    hl = ((jj - iy) + (ii - ix) < 0)[..., None] * 0.12 + 1
-    tc = base * shade * hl
-    tc = np.where((snow[iy, ix] & can)[..., None], np.array((220, 230, 236)) * shade, tc)
-    col[can] = tc[can]
-    # cacti in the desert
+    open_ = ~water & ~waste & ~beach & ~desert & ~stone & ~badl & ~ice
+    def dmap(**kw):
+        m = np.zeros(NBY * NBX, np.float32).reshape(NBY, NBX)
+        for k, v in kw.items(): m += v * (bio == BI[k])
+        return m * open_
+    TREES = [  # (density map, radius, colour, highlight colour)
+        (dmap(forest=0.11, flower_forest=0.05, plains=0.004, flower_plains=0.003, sparse_forest=0.035, swamp=0.04, meadow=0.004), 1.7, (52, 100, 34), (80, 132, 52)),
+        (dmap(birch=0.12, forest=0.025, sparse_forest=0.01), 1.3, (104, 140, 66), (132, 168, 86)),
+        (dmap(dark_forest=0.28), 2.6, (34, 64, 24), (54, 90, 36)),
+        (dmap(taiga=0.12, old_taiga=0.16, snowy_taiga=0.11, snowy_plains=0.006, meadow=0.006), 1.25, (40, 68, 50), (60, 92, 66)),
+        (dmap(savanna=0.02), 2.4, (92, 116, 40), (118, 140, 54)),
+        (dmap(jungle=0.22), 2.8, (40, 112, 28), (66, 146, 40)),
+        (dmap(cherry=0.12), 2.2, (232, 150, 188), (248, 190, 214)),
+        (dmap(wooded_badlands=0.03), 1.4, (60, 84, 32), (84, 108, 44)),
+    ]
+    for (dm, R_, c0, c1) in TREES:
+        if dm.max() <= 0: continue
+        seeds = rng.random((NBY, NBX)) < dm * 0.5
+        dist, (iy, ix) = ndimage.distance_transform_edt(~seeds, return_indices=True)
+        rad = R_ * (0.8 + 0.4 * rng.random((NBY, NBX), dtype=np.float32))[iy, ix]
+        can = (dist <= rad) & open_
+        shadow = np.zeros_like(can); shadow[2:, 2:] = can[:-2, :-2]; shadow &= ~can & ~water
+        col[shadow] *= 0.72
+        u_ = (dist / np.maximum(rad, 1e-3))
+        hl = (((jj - iy) + (ii - ix)) < -0.5)
+        tc = np.array(c0, np.float32)[None, None] * (1.12 - 0.3 * u_)[..., None]
+        tc = np.where(hl[..., None], np.array(c1, np.float32) * (1.05 - 0.2 * u_)[..., None], tc)
+        if R_ == 1.25:      # spruce: snow on the snowy ones
+            tc = np.where((snowy[iy, ix] & can)[..., None], np.array((226, 234, 240), np.float32) * (1.05 - 0.25 * u_)[..., None], tc)
+        col[can] = tc[can]
+        del dist, iy, ix, rad, can, shadow, tc, u_, hl
     cac = desert & ~water & (rng.random((NBY, NBX)) < 0.0025); col[cac] = (60, 110, 40)
+    bush = isb("savanna", "badlands") & open_ & (rng.random((NBY, NBX)) < 0.006); col[bush] = (110, 92, 48)
     # --- hillshade
     Es = ndimage.gaussian_filter(np.where(water, 0, E), 1.0)
     gy, gx = np.gradient(Es)
@@ -289,7 +362,9 @@ def build(wiki_water, wiki_sand, city_uv, log=print):
     hs = np.where(water, 1.0, hs)
     col *= hs[..., None]
     # per-block jitter
-    col *= (0.96 + 0.08 * rng.random((NBY, NBX), dtype=np.float32))[..., None]
+    col *= (0.975 + 0.05 * rng.random((NBY, NBX), dtype=np.float32))[..., None]
+    g = col.mean(-1, keepdims=True); mm = (mist * np.where(water, 0.35, 0.85))[..., None]
+    col[:] = col * (1 - mm) + (col * 0.35 + g * 0.45 + 70) * mm
     # unexplored void beyond a ragged chunk edge
     tile = 6
     tv = (np.arange(NBY) // (tile * BPC)); tu = (np.arange(NBX) // (tile * BPC))

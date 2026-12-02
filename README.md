@@ -5,7 +5,12 @@
 v3 replaces the map. v2 was still the wiki's low-resolution map item (feedback: "very bad, low detail, low resolution, almost no landmarks").
 The new world (`world.py`) is hand-built in Dynmap style:
 - **6x the area at 3x the resolution.** 710x560 cells, 1 block = 3 px, 8520x6720 px master.
-- **Terrain:** biomes with hillshading, lakes, rivers, and an outer layout around the core.
+- **Biomes like a real Minecraft world.** Warped Voronoi biome regions are picked from a climate map (temperature and humidity):
+  - 19 biomes: plains, flower plains, forest, birch, flower forest, dark forest, taiga, old-growth taiga, snowy plains and taiga, ice spikes, meadow, savanna, jungle, swamp, cherry grove, badlands, wooded badlands and more.
+  - Grass tint blends across borders the way Minecraft's does.
+  - Each tree type has its own canopy and shadow: oak, birch, dark oak, spruce (snow-capped in cold biomes), acacia, jungle and cherry.
+  - Ground detail: flowers, podzol, swamp mud and water, sand dunes, terracotta bands, rocky snow-capped mountains, and frozen lakes.
+  - Rivers meander between cities.
   - The core keeps the wiki Spawn Kingdom layout: all 10 city markers, lakes and sand.
   - Around it: the Cindercrest badlands east of Fort Feather, Newtopia's ring of trapped mountains (open to the north-east), the northern tundra, the western wilds and the Mist, and a southern coast.
 - **City footprints** (walls, towers, gates, streets, packed rooftops), each built from the wiki and episode transcripts:
@@ -57,9 +62,9 @@ Data: `data/skhi.txt` (traced wiki map, palette and zlib), `data/skins/` (front-
 | Area | Score | Notes |
 |---|---|---|
 | Matches the reference look | 18/20 | Same UI language as the reference. The POV window is still procedural pixel scenes, not gameplay. |
-| Map quality | 19/20 | Detailed Dynmap-style world, 6x the area, city footprints, roads, rivers, 27 extra landmarks. The terrain outside the core is procedural (art-directed), not a real server render. |
+| Map quality | 19/20 | Detailed Dynmap-style world with Minecraft-like biomes, 6x the area, city footprints, roads, rivers, 27 extra landmarks. The terrain outside the core is procedural (art-directed), not a real server render. |
 | Story accuracy | 19/20 | Story is unchanged from v2. Places are sourced; positions outside the core are estimates and labelled as such here. |
 | Motion | 18/20 | Wide world pull-backs at the opening, act breaks and finale, plus everything from v2. |
-| UI clarity | 19/20 | Labels for minor places appear only up close, region names only in wide shots. A few city labels touch in the widest shots (Merchant City / Fort Feather). |
+| UI clarity | 19/20 | Labels for minor places appear only up close, region names only in wide shots. Merchant City and Fort Feather labels are moved apart in wide shots. |
 
 Encoded at 5.2 Mbps (two-pass) to stay under GitHub's 100 MB file limit.

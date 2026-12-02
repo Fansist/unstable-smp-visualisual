@@ -76,8 +76,8 @@ CITIES = {   # key: label, cell, initial owner, claim weight
     "newtopia":  dict(name="Newtopia",         uv=_cell(264, 266),  own="royal", w=1.25),
     "highwater": dict(name="Highwater City",   uv=_cell(921, 372),  own="royal", w=1.15),
     "law":       dict(name="LAW",              uv=_cell(848, 129),  own="royal", w=1.0),
-    "merchant":  dict(name="Merchant City",    uv=_cell(1046, 516), own="royal", w=0.9),
-    "fort":      dict(name="Fort Feather",     uv=_cell(1155, 525), own="royal", w=0.8),
+    "merchant":  dict(name="Merchant City",    uv=_cell(1046, 516), own="royal", w=0.9, lab="left"),
+    "fort":      dict(name="Fort Feather",     uv=_cell(1155, 525), own="royal", w=0.8, lab="right"),
     "nullcap":   dict(name="NULL Capital",     uv=(222, 66),        own="royal", show=47.0,  w=0.55, small=True),
     "colony":    dict(name="Clown's Prison Colony", uv=(141, 150),  own="royal", show=55.0,  w=0.45, small=True),
     "cstrong":   dict(name="Cindercrest Stronghold", uv=(362, 112), own="cinder", w=1.7, small=True),
@@ -771,6 +771,8 @@ def render_frame(fi):
         lsc = 2 if (small or z < 6.5) else 3
         lab = pf.render(C["name"], lsc, (244, 232, 200), (30, 26, 20))
         lx, ly = int(x - lab.width / 2), int(y + 10 * bs)
+        if C.get("lab") == "right" and z < 7.5: lx, ly = int(x + 12 * bs), int(y - lab.height / 2)
+        if C.get("lab") == "left" and z < 7.5: lx, ly = int(x - 12 * bs - lab.width), int(y - lab.height / 2)
         d.rectangle([lx - 6, ly - 4, lx + lab.width + 4, ly + lab.height + 2], fill=(20, 16, 12, 150))
         frame.paste(lab, (lx, ly), lab)
     # ---- map labels: region names (wide shots), minor places (close shots), off-map signposts
