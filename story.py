@@ -6,6 +6,7 @@ the far landmarks) sit on the wider world taken from the wiki's Unstable Landmar
 positions are unknown in the lore, so they are estimates.
 """
 DUR = 358.0
+import worldmap as WM
 
 def _cell(px, py): return ((px - 88) / 4.0, (1064 - py - 56) / 4.0)   # wiki marker px -> map cell
 
@@ -30,19 +31,19 @@ CITIES = {   # key: label, cell, initial owner, claim weight, optional show/hide
     "law":       dict(name="LAW City",         uv=_cell(848, 129),  own="law",   w=1.0),
     "merchant":  dict(name="Merchant City",    uv=_cell(1046, 516), own="royal", w=0.9, lab="left"),
     "fort":      dict(name="Fort Feather",     uv=_cell(1155, 525), own="royal", w=0.8, lab="right"),
-    "skymore":   dict(name="Skymore",          uv=(52, 232),  own="royal", w=0.45, small=True, show=31.0),
+    "skymore":   dict(name="Skymore",          uv=WM.proj(122000, 9000), own="royal", w=0.8, small=True, show=31.0, out=True),
     "nullcap":   dict(name="NULL Capital",     uv=(222, 66),  own="null",  w=0.55, small=True, show=183.0),
     "colony":    dict(name="Clown's Prison Colony", uv=(141, 150), own="nether", w=0.45, small=True, show=249.0),
     "lawout":    dict(name="LAW Outpost",      uv=(206, 236), own="law",   w=0.35, small=True, show=274.0),
     # beyond the map item (estimated)
     "ccamp":     dict(name="Cindercrest Camp", uv=(318, 130), own="cinder", w=1.0, small=True, show=24.0, out=True),
-    "caves":     dict(name="Kingdom of the Caves", uv=(304, 176), own="caves", w=1.0, small=True, show=24.0, out=True),
+    "caves":     dict(name="Kingdom of the Caves", uv=WM.proj(3000, 51000), own="caves", w=1.4, small=True, show=24.0, out=True),
     "terminus":  dict(name="Terminus (prison)", uv=(336, 84), own="cinder", w=0.6, small=True, show=176.0, out=True),
-    "monarch":   dict(name="Monarch Civilization", uv=(318, 30), own="none", w=0.6, small=True, show=211.0, out=True),
+    "monarch":   dict(name="Monarch Civilization", uv=WM.proj(12500, -9500), own="none", w=0.6, small=True, show=211.0, out=True),
 }
 BRIDGE = (226, 142)
 STRONGHOLDS = [(93, 30), (14, 100), (18, 168), (150, 192), (252, 210), (128, 232), (262, 40), (70, 214)]
-ADVCIV = (-1180, 236)       # Parrot's Advanced Civilization, ~400,000 blocks away (drawn at the world's west edge)
+ADVCIV = WM.proj(233897, 217176)       # Parrot's Advanced Civilization (coords said in Nether VS Overworld)
 
 def UV(k, du=0, dv=0):
     u, v = CITIES[k]["uv"]; return (u + du, v + dv)
@@ -50,24 +51,9 @@ def UV(k, du=0, dv=0):
 # landmarks of the wider world (wiki "Unstable Landmark Map"; positions there are not to scale)
 def _m1(x, yb, k=2.0):
     return (124 + (x - 704) * k, 125 + ((854 - yb) - 392) * k)
-OUTER_PLACES = [
-    ("Mafia City (ruins)", _m1(198, 149), "100K FROM SPAWN"),
-    ("Old Capital City", _m1(556, 88), "80K FROM SPAWN"),
-    ("Proton Prison", _m1(386, 472), "200K FROM SPAWN"),
-    ("Zam Empire (ruins)", _m1(1061, 549), "40K FROM SPAWN"),
-    ("Wemmbu's Civilization", _m1(1017, 456), "30K FROM SPAWN"),
-    ("BAT Headquarters", _m1(944, 238), "28K FROM SPAWN"),
-    ("FlameFrags' House", _m1(920, 394), "26K FROM SPAWN"),
-    ("Redstone Town", _m1(877, 206), "25K FROM SPAWN"),
-    ("Ice Mountain Civilization", _m1(704, 314), "12K FROM SPAWN"),
-    ("ManePear's Treehouse", _m1(648, 376), "8K FROM SPAWN"),
-]
-SIGNS = [   # far places, shown at the world edge with an arrow
-    ("PARROT'S ADVANCED CIVILIZATION", "about 400,000 blocks", ADVCIV, (-1, 0)),
-    ("THE FAR LANDS", "about 12,550,000 blocks", (1210, -560), (1, -1)),
-    ("THE GREAT SEA", "about 3,000,000 blocks", (1210, 980), (1, 1)),
-    ("THE MIST & WINDGROVE", "millions of blocks", (-1220, -580), (-1, -1)),
-]
+OUTER_PLACES = [(nm, WM.proj(x, z), note) for (nm, x, z, kind, size, note, cert) in WM.FAR
+                if nm not in ("Monarch Civilization", "Kingdom of the Caves", "Skymore")]
+SIGNS = []
 
 FLIPS = [
     (52.0, "law", "royal"),                     # Parrot forces the LAW into the Royal Army
@@ -90,10 +76,10 @@ FALLEN = [("SPAWN", 242.5), ("HIGHWATER CITY", 260.5), ("NULL CAPITAL", 262.5), 
 FALLEN_WINDOWS = [(276.8, 284.0), (293.4, 296.0)]
 
 CAM = [  # (t, u, v, width in cells)
-    (0.0, 40, 220, 2500), (3.0, 80, 180, 1900), (7.0, 130, 124, 450),
+    (0.0, 300, 320, 2300), (3.6, 220, 230, 1400), (7.0, 130, 124, 450),
     (11.5, 130, 124, 440), (13.0, 124, 125, 250), (18.0, 124, 125, 280),
-    (19.5, 140, 125, 330), (24.0, 230, 140, 330), (30.0, 250, 140, 300),
-    (32.0, 62, 214, 200), (37.6, 58, 218, 190),
+    (19.5, 140, 125, 330), (23.6, 280, 316, 1080), (30.0, 290, 318, 1100),
+    (32.0, 560, 140, 360), (37.6, 600, 150, 300),
     (39.4, 82, 128, 220), (45.6, 90, 128, 230),
     (47.4, 170, 145, 380), (53.6, 180, 140, 400),
     (55.2, 155, 124, 440), (57.6, 160, 124, 430),
@@ -108,12 +94,12 @@ CAM = [  # (t, u, v, width in cells)
     (153.2, 76, 129, 175), (163.6, 80, 129, 200),
     (165.0, 124, 125, 150), (171.8, 124, 125, 165),
     (173.4, 170, 120, 520), (176.0, 230, 110, 520), (181.6, 220, 100, 480),
-    (183.0, 200, 100, 520), (188.6, 260, 40, 1200), (190.0, -500, 200, 1900), (195.6, -400, 200, 2000),
+    (183.0, 200, 100, 520), (188.6, 260, 200, 1100), (190.0, 380, 360, 1300), (195.6, 420, 380, 1250),
     (197.0, 150, 110, 400), (199.6, 180, 110, 420),
     (201.2, 200, 100, 430), (204.4, 228, 70, 200), (210.6, 226, 66, 190),
     (212.0, 270, 50, 240), (216.6, 240, 58, 230),
-    (218.0, -200, 150, 1500), (220.5, 210, 125, 300), (224.6, 230, 120, 250),
-    (226.0, 160, 70, 280), (231.6, 120, 90, 260),
+    (218.0, 360, 360, 1300), (220.5, 210, 125, 300), (224.6, 230, 120, 250),
+    (226.0, 158, 36, 250), (231.6, 146, 46, 250),
     (233.0, 140, 120, 460), (237.6, 140, 120, 460),
     (239.0, 124, 122, 190), (243.6, 124, 122, 170), (245.0, 80, 150, 260), (248.6, 70, 160, 270),
     (250.0, 136, 146, 170), (253.8, 138, 148, 165),
@@ -126,9 +112,9 @@ CAM = [  # (t, u, v, width in cells)
     (306.4, 50, 183, 160), (310.4, 48, 184, 160),
     (312.0, 60, 175, 300), (314.0, 44, 182, 80), (320.0, 44, 181, 76),
     (327.0, 44, 181, 76), (333.0, 44, 182, 82),
-    (334.4, -700, 210, 1700), (336.6, -350, 205, 1300), (338.6, -20, 192, 520), (339.8, 44, 182, 96),
+    (334.4, 520, 480, 1150), (336.6, 330, 360, 1000), (338.6, 110, 230, 480), (339.8, 44, 182, 96),
     (341.0, 44, 181, 110), (345.0, 44, 181, 120),
-    (346.6, 120, 140, 480), (350.6, 120, 130, 520), (DUR + 1, 100, 140, 1300),
+    (346.6, 120, 140, 480), (350.6, 200, 200, 1100), (DUR + 1, 300, 300, 2400),
 ]
 
 TITLES = [
@@ -178,7 +164,7 @@ CAPTIONS = [
     (204.4, 211.0, "ClownPierce, King of the Nether, crashed the NULL's victory feast. Spoke refused to stop travelling through the Nether, so 4Blaze's army poured out of portals with TNT minecarts."),
     (211.2, 217.4, "Spoke freed the enslaved Worms of the Monarch Civilization, then took his capital back with an orbital pearl launcher and a cannon full of Wardens."),
     (217.8, 225.0, "Parrot returned with a warning: Clown would invade. He brought his villager to breed with Saparata's, but Saparata stole it at Merchant City's lava blockade. Theo and Reina won it back."),
-    (225.2, 232.0, "Smuggled up the King's River by OutlawAndrew and hidden by JumperWho's spies, they were betrayed by a Cindercrest soldier Parrot had spared."),
+    (225.2, 232.0, "OutlawAndrew smuggled them over the northern border wall and down the King's River. JumperWho's spies hid them, until a Cindercrest soldier Parrot had spared betrayed them."),
     (232.4, 238.2, "In Steampunk City they killed an invisible scout from the Nether. Clown's scouts were everywhere, draining the Overworld of food and ore."),
     (238.6, 244.2, "Parrot finally convinced Saparata, and both villagers went to ShoeBilly to breed. Then Clown arrived a week early, through a portal on top of the Spawn Castle."),
     (244.4, 249.2, "Saparata pulled his guards back to Capitol City. Parrot freed Fymada from jail to lead the evacuation to Newtopia."),
@@ -237,7 +223,14 @@ MAPNOTES = [  # red-line callouts pinned to the map: (t0, t1, uv, title, sub, co
     (100.6, 110.4, BRIDGE, "SMUGGLER'S PASS", "THE ONLY SHORTCUT", (240, 240, 240)),
     (133.0, 136.2, (100, 74), "THE RIVER", "SUPPLIES FLOATED HOME AT DAWN", (248, 198, 44)),
     (198.0, 200.2, UV("merchant"), "LAVA BLOCKADE", "", (255, 140, 40)),
-    (226.0, 231.6, (150, 74), "KING'S RIVER", "SMUGGLED NORTH BY BOAT", (248, 198, 44)),
+    (226.0, 231.6, (158, 26), "KING'S RIVER", "PAST THE BORDER WALL AND A CHECKPOINT", (248, 198, 44)),
+    (25.2, 30.6, UV("caves"), "40,000 BLOCKS SOUTH", "UNDER A GIANT MOUNTAIN", (36, 196, 176)),
+    (32.6, 37.4, UV("skymore"), "100,000+ BLOCKS OUT", "BUILT BY 1,000 NEW PLAYERS", (248, 198, 44)),
+    (59.2, 62.8, UV("fort"), "THE EASTERN GATE", "CINDERCREST CAME BY SEA", (236, 108, 34)),
+    (69.4, 72.2, (253, 121), "ESCAPE TUNNEL", "~3,000 BLOCKS TO MERCHANT CITY", (240, 240, 240)),
+    (133.2, 136.2, (52, 60), "FIELD, FOREST, RIVER", "BOATED OUT TO THE OCEAN", (248, 198, 44)),
+    (176.6, 181.8, UV("law", 0, -10), "LAW HQ: A DESERT CITY", "FLAME'S BASE IS RIGHT BEHIND IT", (150, 214, 246)),
+    (184.4, 188.4, UV("nullcap"), "NULL CAPITAL", "ACROSS THE RIVER, BY THE SKULL", (168, 88, 240)),
     (233.0, 238.0, (180, 90), "THE NETHER IS DRAINING", "FOOD AND ORES FOR MONTHS", (232, 72, 52)),
     (246.0, 249.0, UV("newtopia"), "EVACUATION", "50,000 REFUGEES", (236, 108, 34)),
     (286.0, 290.0, UV("capital"), "ANTI-PORTAL MACHINES", "NO PORTALS INSIDE THE WALLS", (236, 108, 34)),
@@ -250,7 +243,7 @@ ARROWS = [  # (t0, t1, from, to, colour) - scouts / raids / reinforcements
     (233.6, 238.0, (-20, 120), (60, 130), (232, 72, 52)), (233.8, 238.0, (60, -30), (60, 40), (232, 72, 52)),
     (234.0, 238.0, (200, -30), (180, 30), (232, 72, 52)), (234.2, 238.0, (130, 280), (140, 200), (232, 72, 52)),
     (190.4, 196.0, (124, 125), ADVCIV, (248, 198, 44)),
-    (258.6, 261.0, UV("highwater"), (40, 160), (248, 198, 44)),
+    (258.6, 261.0, UV("highwater", 4, 6), (300, 300), (248, 198, 44)),
 ]
 
 def _clock(t0, t1, total):
@@ -278,7 +271,7 @@ SWARMS = [
     dict(f="royal", path=[UV("spawn")], t0=13.0, t1=13.1, n=40, end=18.0, spread=16, mode="hold"),
     dict(f="cinder", path=[UV("ccamp")], t0=24.4, t1=24.5, n=30, end=30.8, spread=8, mode="hold"),
     dict(f="caves", path=[UV("caves")], t0=25.4, t1=25.5, n=24, end=30.8, spread=7, mode="hold"),
-    dict(f="cinder", path=[(110, 262), UV("skymore")], t0=32.4, t1=34.0, n=30, end=36.6, spread=6),
+    dict(f="cinder", path=[WM.proj(104000, -6000), UV("skymore")], t0=32.4, t1=34.0, n=30, end=36.6, spread=6),
     dict(f="royal", path=[UV("skymore")], t0=31.8, t1=31.9, n=26, end=34.6, spread=5, mode="hold", die=(33.8, 0.97)),
     dict(f="royal", path=[UV("fort"), UV("merchant"), UV("highwater")], t0=55.0, t1=55.1, n=60, end=58.6, spread=40, mode="hold"),
     dict(f="cinder", path=[UV("ccamp"), (290, 122), UV("fort", 4, 0)], t0=58.8, t1=62.0, n=44, end=71.6, spread=6),
@@ -287,7 +280,7 @@ SWARMS = [
     dict(f="cinder", path=[UV("fort"), (252, 118), UV("merchant", 4, -2)], t0=75.0, t1=78.0, n=36, end=81.6, spread=5, die=(80.8, 0.6)),
     dict(f="cinder", path=[UV("merchant", 4, -2), (254, 120), UV("fort")], t0=81.4, t1=83.4, n=14, end=84.0, spread=5, mode="retreat"),
     dict(f="royal", path=[UV("merchant")], t0=73.2, t1=73.3, n=24, end=84.2, spread=4, mode="hold"),
-    dict(f="caves", path=[UV("caves"), (270, 150), UV("merchant", 3, 2)], t0=95.2, t1=97.6, n=40, end=99.8, spread=6),
+    dict(f="caves", path=[(262, 196), (256, 150), UV("merchant", 3, 2)], t0=95.2, t1=97.6, n=40, end=99.8, spread=6),
     dict(f="royal", path=[UV("merchant")], t0=95.0, t1=95.1, n=16, end=97.2, spread=4, mode="hold", die=(96.4, 0.9)),
     dict(f="cinder", path=[UV("fort"), (244, 132), (BRIDGE[0] + 4, BRIDGE[1] - 2)], t0=100.4, t1=103.6, n=50, end=110.6, spread=6),
     dict(f="royal", path=[(BRIDGE[0] - 5, BRIDGE[1] + 5)], t0=100.2, t1=100.3, n=14, end=108.0, spread=3, mode="hold", die=(106.5, 0.6)),
@@ -338,7 +331,7 @@ SWARMS = [
     dict(f="cinder", path=[UV("colony", 16, 8), UV("colony", 7, 3)], t0=297.2, t1=298.8, n=20, end=305.6, spread=5),
     dict(f="null", path=[(141, 120), UV("colony")], t0=303.2, t1=304.2, n=50, end=305.8, spread=6, mode="rain"),
     dict(f="cinder", path=[UV("newtopia", 0, 6)], t0=306.2, t1=306.3, n=40, end=311.0, spread=5, mode="hold"),
-    dict(f="royal", path=[ADVCIV, (-700, 226), (-300, 210), (-40, 196), UV("newtopia", -12, 8)], t0=333.6, t1=339.0, n=170, end=340.0, spread=26),
+    dict(f="royal", path=[ADVCIV, (420, 420), (240, 300), (100, 226), UV("newtopia", -4, 10)], t0=333.6, t1=339.0, n=170, end=340.0, spread=26),
 ]
 NEWTOPIA_FIGHT = dict(t0=314.0, t1=345.6, walls=[(325.0, -11.0), (332.0, -5.0)], gate=1.0, charge=336.0, retreat=338.0)
 
@@ -409,7 +402,7 @@ HEADS = [
     ("LettuceK", 180.4, 182.6, UV("council", 0, -14), "law", None),
     ("SpokeIsHere", 183.0, 189.4, [UV("spawn", 0, -14), (170, 80), UV("nullcap", 0, -14)], "null", "crown"),
     ("Wemmbu", 186.6, 189.4, (260, 28), "caves", None),
-    ("ParrotX2", 190.0, 196.4, (ADVCIV[0] + 80, ADVCIV[1] - 60), "royal", None),
+    ("ParrotX2", 190.0, 196.4, (ADVCIV[0], ADVCIV[1] - 40), "royal", None),
     ("ClownPierce", 204.6, 211.0, UV("nullcap", 12, -14), "nether", "crown"),
     ("SpokeIsHere", 204.6, 211.0, UV("nullcap", -12, -14), "null", None),
     ("4Blaze", 206.0, 211.0, UV("nullcap", 2, -24), "nether", None),
@@ -418,10 +411,10 @@ HEADS = [
     ("Saparata", 219.0, 225.0, UV("merchant", 10, -14), "cinder", None),
     ("TheobaldTheBird", 221.0, 225.0, UV("merchant", -2, -24), "royal", None),
     ("ReinaDrop", 222.0, 225.0, UV("merchant", 18, -24), "royal", None),
-    ("OutlawAndrew", 225.4, 232.0, (168, 50), "none", None),
-    ("JumperWho", 227.6, 232.0, (136, 66), "none", None),
-    ("PomPomPurr998", 229.4, 232.0, (126, 88), "cinder", None),
-    ("ParrotX2", 225.4, 232.0, [UV("ironclad", -6, 4), (150, 74), (124, 90)], "royal", None),
+    ("OutlawAndrew", 225.4, 232.0, (176, 12), "none", None),
+    ("JumperWho", 227.6, 232.0, (128, -8), "none", None),
+    ("PomPomPurr998", 229.4, 232.0, (138, 40), "cinder", None),
+    ("ParrotX2", 225.4, 232.0, [UV("ironclad", -4, -6), (156, 0), (157, 16), (162, 26), (150, 50)], "royal", None),
     ("ParrotX2", 238.8, 244.2, UV("spawn", -10, -14), "royal", None),
     ("Saparata", 238.8, 244.2, UV("spawn", 8, -14), "cinder", None),
     ("ShoeBilly_", 239.6, 242.6, UV("spawn", 0, 12), "cinder", None),
@@ -453,8 +446,8 @@ HEADS = [
     ("ClownPierce", 320.6, 338.4, UV("newtopia", 0, -20), "nether", "crown"),
     ("Saparata", 327.4, 333.4, UV("newtopia", -8, 0), "cinder", None),
     ("ParrotX2", 333.6, 340.4, UV("newtopia", -8, 4), "royal", None),
-    ("ReinaDrop", 334.6, 340.4, [ADVCIV, (-300, 200), UV("newtopia", -16, 6)], "royal", None),
-    ("PhilipBuzzstar", 335.0, 340.4, [ADVCIV, (-320, 210), UV("newtopia", -22, 10)], "royal", None),
+    ("ReinaDrop", 334.6, 340.4, [ADVCIV, (300, 330), UV("newtopia", -8, 12)], "royal", None),
+    ("PhilipBuzzstar", 335.0, 340.4, [ADVCIV, (320, 350), UV("newtopia", 4, 13)], "royal", None),
     ("LettuceK", 340.8, 345.4, UV("newtopia", -12, -6), "cinder", "crown"),
     ("Saparata", 340.8, 345.4, UV("newtopia", 0, -8), "cinder", "crown"),
     ("ParrotX2", 340.8, 345.4, UV("newtopia", 12, -6), "royal", "crown"),
@@ -500,8 +493,8 @@ FX = [
     ("cannon", 213.4, dict(uv=(226, 40), t1=216.2, dst=UV("nullcap"), label="Orbital Pearl Launcher")),
     ("villager", 218.4, dict(path=[(150, 150), UV("merchant", -2, 0)], t1=221.0)),
     ("villager", 221.0, dict(path=[UV("merchant", 2, 0), UV("ironclad")], t1=225.0)),
-    ("boat", 225.6, dict(path=[UV("ironclad", -6, 4), (150, 74), (128, 100)], t1=230.6)),
-    ("beacon", 229.6, dict(uv=(126, 96), t1=232.0)),
+    ("boat", 225.6, dict(path=[UV("ironclad", -4, -2), (160, 6), (152, 4), (157, 18), (161, 30), (152, 54)], t1=230.6)),
+    ("beacon", 229.6, dict(uv=(140, 44), t1=232.0)),
     ("villager", 239.6, dict(path=[UV("spawn", -6, 0), UV("highwater")], t1=242.4)),
     ("portal", 241.4, dict(uv=UV("spawn", 0, -6), t1=DUR)),
     ("portal", 255.2, dict(uv=(196, 142), t1=DUR)),

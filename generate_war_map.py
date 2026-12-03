@@ -32,10 +32,11 @@ OUT = os.path.join(HERE, "unstable_smp_war_map.mp4")
 GU, GV = 286, 240                                # wiki map item, in map cells
 CS = 12                                          # px per cell in the map layer
 SU0, SV0, SNU, SNV = -40, -50, 390, 340          # map layer + territory grid extent (cells)
+import worldmap as WM
 OS = 1.5                                         # px per cell in the outer-world layer
-OU0, OV0 = 124 - 704 * 2, 125 - 392 * 2          # outer world = Unstable Landmark Map, 2 cells per map px
-ONU, ONV = 1274 * 2, 854 * 2
-BLOCKS_PER_CELL = 42                             # the map item spans ~12,000 blocks
+OU0, OV0 = -760, -760                            # outer world: researched places on a log distance scale
+ONU, ONV = 2180, 2020
+BLOCKS_PER_CELL = WM.BPC                         # kingdom = +-10,000 blocks across the map item
 
 FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_R = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -123,30 +124,149 @@ def build_maplayer():
     sh = ndimage.shift(solid, (2.0, 2.4), order=1)
     sh = ndimage.gaussian_filter(sh, 1.4) * (1 - solid)
     grid[..., 3] = np.maximum(grid[..., 3], sh * 150)
+    # ---- researched kingdom detail, drawn in map-item pixels (see worldmap.py / gemini_geo.md)
+    ov = Image.new("RGBA", (SNU, SNV), (0, 0, 0, 0)); od = ImageDraw.Draw(ov)
+    def q(uv): return (uv[0] - SU0, uv[1] - SV0)
+    # kingdom border wall just inside the map-item frame
+    dd_in = ndimage.distance_transform_edt(ins)
+    wall = (dd_in > 2.2) & (dd_in <= 3.4)
+    wall_rgba = np.zeros((SNV, SNU, 4), np.uint8); wall_rgba[wall] = (78, 74, 70, 255)
+    crenel = wall & ((np.add.outer(np.arange(SNV), np.arange(SNU)) % 3) == 0); wall_rgba[crenel] = (150, 146, 138, 255)
+    ov = Image.alpha_composite(ov, Image.fromarray(wall_rgba, "RGBA")); od = ImageDraw.Draw(ov)
+    for kind, pts in WM.LINES:
+        P_ = [q(p) for p in pts]
+        if kind == "river":
+            od.line(P_, fill=(52, 86, 196, 255), width=3, joint="curve"); od.line(P_, fill=(80, 120, 226, 255), width=1)
+        elif kind == "road":
+            od.line(P_, fill=(120, 116, 108, 255), width=2)
+        elif kind == "rail":
+            od.line(P_, fill=(96, 70, 44, 255), width=2); od.line(P_, fill=(170, 170, 176, 255), width=1)
+        elif kind == "tunnel":
+            dense = []
+            for a_, b_ in zip(P_, P_[1:]):
+                L = max(1, int(math.hypot(b_[0] - a_[0], b_[1] - a_[1])))
+                dense += [(lerp(a_[0], b_[0], i / L), lerp(a_[1], b_[1], i / L)) for i in range(L)]
+            for i, (x, y) in enumerate(dense):
+                if (i // 2) % 2 == 0: od.point((x, y), fill=(70, 46, 28, 255))
+    for (u, v) in WM.MOUNTAINS:
+        x, y = q((u, v))
+        od.polygon([(x, y - 3), (x + 3, y + 1), (x - 3, y + 1)], fill=(124, 120, 116, 255), outline=(70, 66, 62, 255))
+        od.point((x, y - 2), fill=(240, 244, 250, 255))
+    sx_, sy_ = q(WM.CITY["spawn"])
+    od.ellipse([sx_ - 13, sy_ - 11, sx_ + 13, sy_ + 11], outline=(150, 146, 140, 255), width=1)       # the spawn wall
+    for k in range(12):
+        a_ = k / 12 * 2 * math.pi; od.rectangle([sx_ + 13 * math.cos(a_) - 0.5, sy_ + 11 * math.sin(a_) - 0.5, sx_ + 13 * math.cos(a_) + 0.5, sy_ + 11 * math.sin(a_) + 0.5], fill=(90, 86, 80, 255))
+    x, y = q(WM.BRIDGE); od.rectangle([x - 2, y - 1, x + 2, y], fill=(150, 108, 62, 255))
+    x, y = q((216, 162)); od.rectangle([x, y - 2, x, y], fill=(240, 240, 236, 255)); od.point((x, y - 3), fill=(255, 220, 80, 255))
+    x, y = q((230, 168)); od.ellipse([x - 3, y - 2, x + 3, y + 2], fill=(110, 150, 70, 255), outline=(206, 194, 140, 255))
+    x, y = q((190, 210)); od.rectangle([x, y - 3, x + 1, y + 3], fill=(150, 108, 62, 255))
+    x, y = q((214, 74)); od.rectangle([x - 1, y - 1, x + 1, y + 1], fill=(236, 232, 220, 255)); od.point((x - 2, y + 2), fill=(236, 232, 220, 255)); od.point((x + 2, y + 2), fill=(236, 232, 220, 255))
+    x, y = q((153, 12)); od.rectangle([x, y - 2, x, y], fill=(200, 200, 196, 255)); od.point((x, y - 3), fill=(250, 210, 60, 255))
+    ovn = np.asarray(ov).astype(np.float32); a_ = ovn[..., 3:4] / 255
+    grid[..., :3] = grid[..., :3] * (1 - a_) + ovn[..., :3] * a_
+    grid[..., 3] = np.maximum(grid[..., 3], ovn[..., 3])
     big = np.repeat(np.repeat(grid, CS, 0), CS, 1).astype(np.uint8)
     img = Image.fromarray(big, "RGBA")
     return img, ins
 
+def _blob(d, cx, cy, r, fill, outline, seed, rough=0.28, n=40):
+    rr = random.Random(seed); ph = [rr.random() * 6.28 for _ in range(4)]
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        k = 1 + rough * (0.5 * math.sin(3 * a + ph[0]) + 0.3 * math.sin(5 * a + ph[1]) + 0.2 * math.sin(9 * a + ph[2]))
+        pts.append((cx + math.cos(a) * r * k, cy + math.sin(a) * r * k * 0.86))
+    d.polygon(pts, fill=fill, outline=outline)
+    return pts
+
+BIOME = {"crater": ((96, 132, 62), (60, 50, 44)), "castle": ((104, 140, 70), None), "town": ((120, 150, 76), None),
+         "ruin": ((122, 112, 92), None), "caves": ((70, 74, 80), (20, 22, 26)), "pit": ((40, 52, 60), (10, 40, 50)),
+         "swamp": ((76, 96, 60), None), "walled": ((150, 140, 110), None), "mafia": ((110, 96, 110), None),
+         "cinder": ((178, 150, 80), None), "desert": ((214, 196, 140), None), "tree": ((60, 120, 50), None),
+         "prison": ((60, 56, 64), None), "jungle": ((40, 128, 40), None), "sea": ((30, 70, 150), None),
+         "guardian": ((70, 140, 150), None), "amplified": ((130, 130, 136), None), "mist": ((210, 220, 232), None),
+         "house": ((110, 150, 80), None), "farlands": ((90, 120, 70), None)}
+
 def build_outer():
-    """The wiki's Unstable Landmark Map (fan-made world map), darkened into a navy blueprint backdrop."""
-    im = Image.open(os.path.join(DATA, "map1_raw.png")).convert("RGB")
-    a = np.asarray(im).astype(np.float32)
-    a[436:482, 940:990] = a[436:482, 880:930]                       # remove the captured mouse cursor
-    r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255
-    water = (b > r + 25) & (b > g)
-    land = np.stack([18 + 46 * lum, 28 + 52 * lum, 46 + 60 * lum], -1)
-    sea = np.stack([8 + 18 * lum, 14 + 26 * lum, 30 + 40 * lum], -1)
-    out = np.where(water[..., None], sea, land)
-    snow = (lum > 0.78) & ~water
-    out[snow] = (np.array((74, 88, 110)) * 1.0)
-    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
-    img = img.resize((int(ONU * OS), int(ONV * OS)), Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.2))
-    d = ImageDraw.Draw(img)
-    for k in range(-20, 21):          # blueprint grid every 100 cells (~4,200 blocks)
-        x = (124 + k * 100 - OU0) * OS; y = (125 + k * 100 - OV0) * OS
-        d.line([(x, 0), (x, img.height)], fill=(36, 54, 84), width=1)
-        d.line([(0, y), (img.width, y)], fill=(36, 54, 84), width=1)
+    """Researched world beyond the kingdom: dark sea, distance rings (log scale) and every far place as an island."""
+    W_, H_ = int(ONU * OS), int(ONV * OS)
+    rng = np.random.default_rng(7)
+    n = fbm(W_ // 4, H_ // 4, 5, 6, 5)
+    base = np.stack([8 + 10 * n, 14 + 16 * n, 28 + 26 * n], -1)
+    img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8)).resize((W_, H_), Image.BICUBIC)
+    d = ImageDraw.Draw(img, "RGBA")
+    def Q(u, v): return ((u - OU0) * OS, (v - OV0) * OS)
+    sx, sy = Q(*WM.SPAWN_CELL)
+    for k in range(-30, 31):          # faint blueprint grid
+        x = sx + k * 100 * OS; y = sy + k * 100 * OS
+        d.line([(x, 0), (x, H_)], fill=(36, 54, 84, 120), width=1); d.line([(0, y), (W_, y)], fill=(36, 54, 84, 120), width=1)
+    for R in WM.RINGS:
+        r = WM.r_of(R) * OS
+        for i in range(180):
+            if i % 2: continue
+            a0, a1 = i * 2, i * 2 + 2
+            d.arc([sx - r, sy - r, sx + r, sy + r], a0, a1, fill=(90, 130, 190, 80), width=2)
+    # the Great Sea and other big regions first
+    for (nm, x, z, kind, size, note, cert) in WM.FAR:
+        if kind not in ("sea", "amplified", "mist", "farlands"): continue
+        u, v = WM.proj(x, z); cx, cy = Q(u, v); r = size * OS
+        col, ol = BIOME[kind]
+        if kind == "farlands":
+            for j in range(26):
+                yy = cy - r * 2.6 + j * r * 0.2
+                d.rectangle([cx - r * 0.25 + (j % 3) * 6, yy, cx + r * 0.6, yy + r * 0.15], fill=(70 + (j % 4) * 14, 104 + (j % 3) * 10, 60, 255))
+            d.rectangle([cx - r * 0.3, cy - r * 2.6, cx - r * 0.25, cy + r * 2.6], fill=(200, 200, 200, 200))
+            continue
+        _blob(d, cx, cy, r, col + (230,), (col[0] // 2, col[1] // 2, col[2] // 2, 255), zlib.crc32(nm.encode()) % 999, 0.35, 64)
+        if kind == "sea":
+            for i in range(30):
+                a = rng.random() * 6.28; rr_ = r * 0.8 * math.sqrt(rng.random())
+                ix, iy = cx + math.cos(a) * rr_, cy + math.sin(a) * rr_ * 0.8
+                _blob(d, ix, iy, 3 + rng.random() * 6, (196, 186, 130, 255), None, i, 0.4, 14)
+        if kind == "amplified":
+            for i in range(60):
+                a = rng.random() * 6.28; rr_ = r * 0.85 * math.sqrt(rng.random())
+                ix, iy = cx + math.cos(a) * rr_, cy + math.sin(a) * rr_ * 0.8; s = 4 + rng.random() * 8
+                d.polygon([(ix, iy - s), (ix + s * 0.8, iy + s * 0.6), (ix - s * 0.8, iy + s * 0.6)], fill=(160, 160, 168, 255), outline=(90, 90, 96, 255))
+                d.polygon([(ix, iy - s), (ix + s * 0.3, iy - s * 0.4), (ix - s * 0.3, iy - s * 0.4)], fill=(240, 244, 250, 255))
+        if kind == "mist":
+            for i in range(40):
+                a = rng.random() * 6.28; rr_ = r * math.sqrt(rng.random())
+                ix, iy = cx + math.cos(a) * rr_, cy + math.sin(a) * rr_ * 0.8; s = 6 + rng.random() * 14
+                d.ellipse([ix - s, iy - s * 0.5, ix + s, iy + s * 0.5], fill=(236, 240, 246, 90))
+    # routes
+    for (nm, pts, style) in WM.ROUTES:
+        P_ = [Q(*WM.proj(x, z)) for (x, z) in pts]
+        dense = []
+        for (a_, b_) in zip(P_, P_[1:]):
+            for i in range(40): dense.append((lerp(a_[0], b_[0], i / 40), lerp(a_[1], b_[1], i / 40)))
+        col = {"ice": (150, 210, 255, 220), "boat": (248, 198, 44, 200), "nether": (220, 60, 50, 200), "rail": (170, 120, 70, 230)}[style]
+        for i in range(0, len(dense) - 1, 2):
+            d.line([dense[i], dense[i + 1]], fill=col, width=3)
+    # places
+    for (nm, x, z, kind, size, note, cert) in WM.FAR:
+        if kind in ("sea", "amplified", "mist", "farlands"): continue
+        u, v = WM.proj(x, z); cx, cy = Q(u, v); r = size * OS * 1.5
+        col, ol = BIOME[kind]
+        rr = random.Random(zlib.crc32(nm.encode()) % 9999)
+        _blob(d, cx, cy, r * 1.25, (196, 184, 130, 255), None, zlib.crc32(nm.encode()) % 997, 0.3, 30)          # beach
+        pts = _blob(d, cx, cy, r, col + (255,), (40, 36, 30, 255), zlib.crc32(nm.encode()) % 991, 0.3, 30)
+        for i in range(int(size * 3)):
+            a = rr.random() * 6.28; q = r * 0.75 * math.sqrt(rr.random()); s = 2 + rr.random() * 3
+            px_, py_ = cx + math.cos(a) * q, cy + math.sin(a) * q * 0.86
+            c2 = tuple(max(0, min(255, int(c * (0.75 + 0.5 * rr.random())))) for c in col)
+            d.rectangle([px_ - s, py_ - s, px_ + s, py_ + s], fill=c2 + (255,))
+        if kind in ("crater", "caves", "pit"):
+            d.ellipse([cx - r * 0.45, cy - r * 0.4, cx + r * 0.45, cy + r * 0.4], fill=(24, 22, 26, 255), outline=(10, 10, 12, 255))
+        if kind in ("walled", "castle", "cinder", "mafia", "prison", "town", "ruin", "jungle", "guardian"):
+            w_ = r * 0.5
+            wc = {"ruin": (90, 84, 80), "mafia": (60, 40, 60), "prison": (30, 26, 34), "cinder": (60, 30, 24), "jungle": (110, 110, 104)}.get(kind, (140, 136, 126))
+            d.rectangle([cx - w_, cy - w_ * 0.8, cx + w_, cy + w_ * 0.8], outline=wc + (255,), width=max(2, int(OS * 1.2)))
+            for i in range(6):
+                hx = cx + rr.uniform(-w_ * 0.7, w_ * 0.7); hy = cy + rr.uniform(-w_ * 0.55, w_ * 0.55)
+                d.rectangle([hx - 3, hy - 3, hx + 3, hy + 3], fill=(150 + rr.randint(0, 80), 70 + rr.randint(0, 60), 50, 255))
+        if kind == "tree":
+            d.ellipse([cx - r * 0.5, cy - r * 0.5, cx + r * 0.5, cy + r * 0.5], fill=(30, 90, 30, 255), outline=(16, 50, 16, 255))
     return img
 
 # ============================================================================= TERRITORY (pixel-crisp, per map cell)
@@ -645,6 +765,32 @@ def render_frame(fi):
             d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(220, 226, 240, int(230 * oa)), outline=(10, 14, 24, int(255 * oa)), width=2)
             d.ellipse([x - 2, y - 2, x + 2, y + 2], fill=(10, 14, 24, int(255 * oa)))
             fi_ = fade_img(im, oa); frame.paste(fi_, (int(x - im.width / 2), int(y + 10)), fi_)
+    if z < 3.0:                                   # distance rings (log scale)
+        ra = 1 - seg(z, 2.0, 3.0)
+        for R in WM.RINGS:
+            r = WM.r_of(R); x, y = P((WM.SPAWN_CELL[0], WM.SPAWN_CELL[1] - r))
+            if -100 < x < W + 100 and 30 < y < H - 30:
+                im = LABELS.get(("R", R))
+                if im is None: im = LABELS[("R", R)] = pf.render(f"{R:,} BLOCKS", 2, (150, 190, 240), (8, 12, 22))
+                fi_ = fade_img(im, ra * 0.9); frame.paste(fi_, (int(x - im.width / 2), int(y - im.height - 4)), fi_)
+        if wc > 900:
+            im = LABELS.get("LOGNOTE")
+            if im is None: im = LABELS["LOGNOTE"] = pf.render("BEYOND THE KINGDOM, DISTANCES ARE ON A LOG SCALE", 2, (150, 170, 200), (8, 12, 22))
+            fi_ = fade_img(im, ra * 0.85); frame.paste(fi_, (int(W - im.width - 60), int(H - 52)), fi_)
+    if z > 5.2:                                   # researched points of interest inside the kingdom
+        pa = seg(z, 5.2, 6.4)
+        for (nm, uv, icon, note) in WM.POI:
+            x, y = P(uv)
+            if not (40 < x < W - 40 and 40 < y < H - 120): continue
+            im = LABELS.get(("P", nm))
+            if im is None:
+                a1 = pf.render(nm, 2, (240, 236, 222), (14, 12, 10)); a2 = pf.render(note, 1, (200, 196, 180), (14, 12, 10)) if note else None
+                im = Image.new("RGBA", (max(a1.width, a2.width if a2 else 0) + 10, a1.height + (a2.height + 4 if a2 else 0) + 8), (14, 12, 10, 150))
+                im.paste(a1, (5, 4), a1)
+                if a2: im.paste(a2, (5, a1.height + 7), a2)
+                LABELS[("P", nm)] = im
+            d.polygon([(x, y - 6), (x + 6, y), (x, y + 6), (x - 6, y)], fill=(240, 236, 222, int(230 * pa)), outline=(20, 16, 12, int(255 * pa)))
+            fi_ = fade_img(im, pa * 0.92); frame.paste(fi_, (int(x - im.width / 2), int(y + 9)), fi_)
     for (nm, dist_, uv, (dx_, dy_)) in SIGNS:
         x, y = P(uv)
         if not (-200 < x < W + 200 and -100 < y < H + 100): continue
@@ -1088,7 +1234,7 @@ def draw_endcard(frame, d, t):
         d.rectangle([x0 + 70, yy, x0 + 90, yy + 20], fill=rgba(c, 255 * a))
         im = fade_img(pf.render(nm, 3, c), a); frame.paste(im, (x0 + 110, yy - 4), im)
         d.text((x0 + 470, yy - 2), desc, font=F(22), fill=(230, 230, 236, int(255 * a)))
-    d.text((x0 + w / 2, y0 + h - 40), "Map: Unstable Universe wiki (Spawn Kingdom map item, Unstable Landmark Map) · Story: wiki battle pages & episode summaries, Clown's Invasion Explained · Skins via NameMC / mc-heads",
+    d.text((x0 + w / 2, y0 + h - 40), "Map: wiki Spawn Kingdom map item + geography researched from 14 episode transcripts with Gemini · Story: wiki battle pages & episodes · Skins: NameMC / mc-heads",
            font=F(14, FONT_R), fill=(130, 140, 160, int(255 * a)), anchor="mm")
 
 # ============================================================================= AUDIO CUES (consumed by make_audio.py)
